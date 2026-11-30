@@ -1769,6 +1769,7 @@ test("recovered indeterminate message: probe (includeTurns) finds it, finalizes 
   };
   const restarted = createService({ env, logEvent: noop, machineName: "MBP", clientFactory: seededFactory });
   await restarted.tick();
+  assert.equal(seededFakes[0].requestsFor("thread/resume")[0].params.excludeTurns, true);
   const lists = seededFakes[0].requestsFor("thread/items/list");
   assert.ok(lists.length >= 1, "authoritative paginated probe used");
   assert.equal(lists[0].params.sortDirection, "desc");

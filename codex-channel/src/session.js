@@ -296,11 +296,11 @@ export class ThreadSession {
     try {
       response = await this.client.request("thread/resume", {
         threadId: this.threadId,
-        // Codex 0.145 rejoins RUNNING threads: the newest turn's id/status are
-        // enough to hydrate an in-progress turn. `notLoaded` is the schema's
-        // metadata-only view; even one display `summary` exceeded the bounded
-        // JSON-RPC frame on a 113 MB persisted task. If an active status lacks
-        // a recoverable turn id, the existing unknown-active guard fails busy.
+        // The page is additive. Without excludeTurns, App Server also returns
+        // the legacy full thread.turns array for some saved threads.
+        excludeTurns: true,
+        // The latest turn's id/status are enough to recognize an active turn.
+        // Keep the existing busy guard if the server supplies no usable id.
         initialTurnsPage: { limit: 1, sortDirection: "desc", itemsView: "notLoaded" },
       }, { timeoutMs, dispatchFence: this.dispatchFence });
       resumeRpcCompleted = true;

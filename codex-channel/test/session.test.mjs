@@ -63,6 +63,7 @@ test("resume subscribes the exact thread, captures original settings, and releas
   assert.equal(session.subscribed, true);
   const resumeReq = fake.requestsFor("thread/resume")[0];
   assert.equal(resumeReq.params.threadId, THREAD);
+  assert.equal(resumeReq.params.excludeTurns, true);
   // Exact 0.145 shape: notLoaded carries turn status/id without replaying any
   // item bodies or potentially-large display summary into one bounded frame.
   assert.deepEqual(resumeReq.params.initialTurnsPage, { limit: 1, sortDirection: "desc", itemsView: "notLoaded" });
@@ -76,14 +77,18 @@ test("resume subscribes the exact thread, captures original settings, and releas
   await client.close();
 });
 
-test("resume requests one metadata-only turn because full and summary views can exceed 1 MiB", async () => {
+test("resume excludes legacy full history even when requesting a metadata-only turn page", async () => {
   const hugeBody = "x".repeat(1_000_100);
   const fullResponse = {
     id: 2,
     result: {
-      thread: { id: THREAD, status: { type: "idle" } },
+      thread: {
+        id: THREAD,
+        status: { type: "idle" },
+        turns: [{ id: "turn-large", status: "completed", items: [{ type: "agentMessage", text: hugeBody }] }],
+      },
       initialTurnsPage: {
-        data: [{ id: "turn-large", status: "completed", items: [{ type: "agentMessage", text: hugeBody }] }],
+        data: [{ id: "turn-large", status: "completed", itemsView: "notLoaded", items: [] }],
         nextCursor: null,
       },
     },
@@ -115,13 +120,8 @@ test("resume requests one metadata-only turn because full and summary views can 
     resumeResult: (params) => {
       assert.equal(params.initialTurnsPage.itemsView, "notLoaded");
       assert.equal(params.initialTurnsPage.limit, 1);
-      return {
-        thread: { id: params.threadId, status: { type: "idle" } },
-        initialTurnsPage: {
-          data: [{ id: "turn-large", status: "completed", itemsView: "notLoaded", items: [] }],
-          nextCursor: null,
-        },
-      };
+      const { thread, initialTurnsPage } = fullResponse.result;
+      return { thread: params.excludeTurns ? { ...thread, turns: [] } : thread, initialTurnsPage };
     },
   });
   await session.resume();
