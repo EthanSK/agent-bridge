@@ -24,6 +24,15 @@ Each entry looks like:
 (newest first)
 
 ---
+**Date:** 2026-11-30
+**Trigger:** A retry message stayed staged when the bridge failed to resume a long-lived Codex chat.
+**Symptom:** Selecting one metadata-only page still exceeded the App Server frame limit.
+**Root cause:** The requested page is additive. Desktop App Server 0.171.0-alpha.13.2 and CLI 0.167.0 both also returned the legacy full `thread.turns` array without an explicit opt-out.
+**Fix:** Set `excludeTurns: true` alongside the one-turn `notLoaded` page. This limits the resume response while preserving the stored conversation and the active-turn check.
+**Guard:** A synthetic App Server rollout with a 1.25 MB assistant message produced a roughly 1.25 MB response before the fix and roughly 2.4 KB after it, with the same exact thread and one metadata-only turn. The session regression models both arrays in the same response.
+---
+
+---
 **Date:** 2026-11-25
 **Trigger:** Bridge replies reached a bound Codex staging queue but no Codex turn started.
 **Symptom:** Repeated `thread/resume` failures reported `thread <uuid> already has an active writer`, while the service escalated to a 30-minute history-open cooldown.

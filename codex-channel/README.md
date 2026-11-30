@@ -274,8 +274,9 @@ bridge_send_message  ──SSH/SFTP──▶ ~/.agent-bridge/inbox/codex/<alias>
 
 ## Large saved histories
 
-Resume requests fetch turn summaries instead of full message/tool bodies, while
-retaining active-turn ownership checks. The default wire-frame limit remains
+Resume requests explicitly exclude the legacy full turn array and fetch only
+the latest turn ID and status for active-turn ownership checks. The saved
+conversation remains available to Codex. The default wire-frame limit remains
 1,000,000 bytes. If a saved thread still exceeds that limit, set a private
 per-machine limit in `~/.agent-bridge/codex/runtime.json`, then restart the
 message service with its supported `service stop` and `service ensure` commands:
