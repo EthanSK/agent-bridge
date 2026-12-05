@@ -1,5 +1,11 @@
 # Changelog
 
+## agent-bridge 4.14.0 — 2026-12-05
+
+- Open the native Agent Bridge window from Applications or from the app name and version at the top of its menu. The menu still shows a quick status summary.
+- See paired-device health, local inbox and delivery status, activity, recorded remote command results and diagnostics in the window.
+- Record new remote command outcomes and correlate them with their starts. The history shows available results without displaying command text, output or message contents.
+
 ## agent-bridge 4.13.0 — 2026-12-05
 
 - Add the optional native Agent Bridge menu for macOS 13 and later. It shows paired-device reachability, the local Codex inbox, and delivery problems.

@@ -57,13 +57,18 @@ agent-bridge is designed for people to use, but first-time setup still depends o
 - Open an issue at <https://github.com/EthanSK/agent-bridge/issues> with the failure mode and your environment details.
 - PRs are welcome — especially small fixes for cross-platform paths, alternate install locations, and harness-specific quirks.
 
-## macOS menu bar
+## Agent Bridge for macOS
 
-Open **Agent Bridge** from the menu bar to check your paired devices and the
-local Codex inbox. Device reachability refreshes while the panel is open and
-uses the same SSH route as `agent-bridge status`. The panel reports queue counts
-without opening or consuming messages. Use the menu to refresh or open the
-bridge logs in Finder.
+The menu bar gives you a quick look at paired devices and the local Codex inbox.
+Click the **Agent Bridge** name and version at the top of the menu, or open
+**Agent Bridge** from Applications, to see device details, delivery and command
+history, inbox status and diagnostics in a window.
+
+Device checks use the same SSH route as `agent-bridge status`. The app reads up
+to 6 MB of recent activity from the current and previous logs on this Mac. A delivery to a peer's inbox confirms
+the transfer. Later processing on that peer appears only when it is recorded
+locally. Older command records may have no outcome. The app displays recorded
+activity without revealing command text, output or message contents.
 
 Build the optional macOS 13+ app with Xcode Command Line Tools from this checkout:
 
@@ -75,9 +80,6 @@ Move `build.noindex/menu-bar/Agent Bridge.app` to Applications or `~/Application
 and open it. The app checks the existing bridge configuration. The local Codex
 inbox view requires your installed Agent Bridge CLI and Codex channel. The app
 can start at login if you enable **Open at Login** in its menu.
-
-If the menu bar hides the icon, open the running Agent Bridge app again from
-Applications to show its menu.
 
 The bridge-only menu image comes from the [original Golden Gate artwork](https://github.com/EthanSK/AgentFlow/blob/7de80ecf/companions/youtube-bridge/artwork/MenuBarIcon.svg).
 The full-colour app icon uses the bridge scene from the same project's

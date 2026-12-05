@@ -23,6 +23,14 @@ Each entry looks like:
 
 ---
 **Date:** 2026-12-05
+**Trigger:** Agent Bridge dashboard command history and activity coverage.
+**Symptom:** The command log showed starts without a way to associate concurrent outcomes. The current log can become nearly empty at rotation even though recent activity is still retained.
+**Root cause:** Older CLI records lacked a correlation ID, and older MCP records did not log returned exit codes. The writers rotate to `agent-bridge.log.1` on each Mac independently.
+**Fix:** Join command records only by their recorded operation ID. Keep older results separate, preserve the ambiguity of SSH exit 255, and fill the dashboard's bounded history read from the previous log when the current one is short. Describe transfer to a peer inbox separately from processing by its agent.
+**Guard:** The synthetic MCP and Swift activity checks cover concurrent commands, the absence of payloads in the display data, and a command whose start and result span rotation.
+
+---
+**Date:** 2026-12-05
 **Trigger:** Adding native desktop Send to the typed Codex control route.
 **Symptom:** The native app accepted and displayed a deep-linked draft while a separate headless turn lacked desktop tools. One path-bearing test opened the desktop app's trust prompt before any turn existed.
 **Root cause:** A link opens a composer. It does not submit a prompt. An explicit directory is a project request, and the desktop may require trust for it. The same macOS window can also contain multiple editors if a side pane is open.

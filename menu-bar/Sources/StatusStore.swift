@@ -22,6 +22,11 @@
 //  one replaces it. A failed refresh records *why* next to the old data; it
 //  never blanks it, and it never turns into "unreachable".
 //
+//  Shared by the menu and the dashboard window: both trigger the same cycle
+//  (so a window open next to the menu never doubles the probes) and both
+//  listen through `observe(_:)`. The dashboard adds its own visible-only
+//  cadence on top (see DashboardStore).
+//
 
 import Foundation
 
@@ -57,10 +62,32 @@ final class StatusStore {
 
     private(set) var devices = Probe<DeviceSnapshot>()
     private(set) var codex = Probe<CodexSummary>()
+    /// Per-task detail for the dashboard, parsed from the same bytes as
+    /// `codex.value` and replaced at the same moment (nil until the first
+    /// good snapshot, kept across failed refreshes like `codex.value`).
+    private(set) var codexDetails: CodexDetails?
     private(set) var lastCycleFinishedAt: Date?
 
-    /// Called on the main actor after any state change; the menu re-renders.
-    var onChange: (() -> Void)?
+    /// Which CLI copy answered the last device check (diagnostics only).
+    enum DeviceProbeSource: Equatable {
+        /// The copy bundled inside the app (scripts/build-menu-bar.sh).
+        case bundled
+        /// The installed `agent-bridge` found on disk.
+        case installed
+    }
+    private(set) var deviceProbeSource: DeviceProbeSource?
+
+    /// Listeners called on the main actor after any state change (the menu
+    /// re-renders; the dashboard republishes). Registered for the app's life.
+    private var observers: [() -> Void] = []
+
+    func observe(_ observer: @escaping () -> Void) {
+        observers.append(observer)
+    }
+
+    private func notifyObservers() {
+        for observer in observers { observer() }
+    }
 
     private var deviceRun: CLIProcessRun?
     private var codexRun: CLIProcessRun?
@@ -94,9 +121,11 @@ final class StatusStore {
         // inbox needs the installed CLI. A probe with no CLI records
         // `.notFound` without starting anything.
         let installedCLI = CLILocator.locate()
-        let deviceCLI = CLILocator.bundledStatusProbe() ?? installedCLI
+        let bundledProbe = CLILocator.bundledStatusProbe()
+        let deviceCLI = bundledProbe ?? installedCLI
         let environment = CLILocator.childEnvironment()
         let home = FileManager.default.homeDirectoryForCurrentUser
+        deviceProbeSource = bundledProbe != nil ? .bundled : (installedCLI != nil ? .installed : nil)
 
         if let deviceCLI {
             startDeviceProbe(cli: deviceCLI, environment: environment, home: home)
@@ -113,7 +142,7 @@ final class StatusStore {
             // Neither probe could start; the cycle is already over.
             lastCycleFinishedAt = now
         }
-        onChange?()
+        notifyObservers()
     }
 
     private func startDeviceProbe(cli: URL, environment: [String: String], home: URL) {
@@ -191,6 +220,10 @@ final class StatusStore {
                 codex.value = summary
                 codex.valueAt = Date()
                 codex.failure = nil
+                // Same bytes, richer view for the dashboard. Replaced together
+                // with the summary so the two never describe different
+                // snapshots (nil if the detail parse ever disagrees).
+                codexDetails = CodexDetails.parse(data)
             } else {
                 codex.failure = .invalidOutput
             }
@@ -204,6 +237,6 @@ final class StatusStore {
         if !isRefreshing {
             lastCycleFinishedAt = Date()
         }
-        onChange?()
+        notifyObservers()
     }
 }

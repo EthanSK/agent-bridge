@@ -13,6 +13,7 @@ Run the suite for each component you changed. Also run the other suites when a c
 | OpenClaw channel, `openclaw-channel/` | `node --test openclaw-channel/test/*.test.js` | There is no npm test script. |
 | Chime service, `chime/` | `node --test chime/test/*.test.mjs` | `chime/e2e/audible-demo.mjs` is a manual demo, not part of the automated checks. |
 | Bash CLI, `agent-bridge` | `bash test/cli-<name>.sh` | Each script puts stub commands such as `ssh` on `PATH` and uses a temporary home. |
+| Native macOS app, `menu-bar/` | `bash scripts/build-menu-bar.sh ./build.noindex/menu-bar` | Run the synthetic checks in `menu-bar/Tests/` with the compile commands in their headers. Check the signed app's menu and window separately. |
 | Skill update state | `python3 tests/test_public_update_state.py` | |
 
 After changing a shared `openclaw-channel` module that `codex-channel` vendors, run `node scripts/sync-codex-vendor.mjs` (or `--check` to only compare), then the Codex channel tests. The MCP server's `npm run build` runs that sync automatically.
