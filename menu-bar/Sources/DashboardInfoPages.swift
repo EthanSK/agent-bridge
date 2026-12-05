@@ -271,7 +271,11 @@ struct FeaturesPage: View {
             shownIn: .devices,
             commands: ["agent-bridge list", "agent-bridge status", "agent-bridge setup", "agent-bridge pair"],
             docPath: "#readme",
-            facts: devices.map { [D.pairedCount($0.devices.count + $0.hiddenDeviceCount)] } ?? []
+            facts: devices.map { snapshot in
+                [D.pairedCount(snapshot.pairedDevices.count)] + (
+                    snapshot.hiddenDeviceCount > 0 ? [D.uncheckedRouteCount(snapshot.hiddenDeviceCount)] : []
+                )
+            } ?? []
         ))
         list.append(FeatureInfo(
             id: "messages", symbol: "arrow.left.arrow.right", title: D.featureMessages, summary: D.featureMessagesSummary,
