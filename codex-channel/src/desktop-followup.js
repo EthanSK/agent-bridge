@@ -7,6 +7,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { codexStateDir } from "./paths.js";
 import { publishExclusiveFile } from "./fsutil.js";
 import { ControlError, isControlId, receipt } from "./control-protocol.js";
+import { dispatchHelloChat } from "./native-control.js";
 
 const localHelper = fileURLToPath(new URL("./desktop-followup-local.js", import.meta.url));
 const maxRead = 2 * 1024 * 1024;
@@ -323,7 +324,9 @@ export async function expirePendingPayload(base, token, now = Date.now, wait = d
   for (const stage of ["review", "claim"]) rmSync(`${base}.${stage}-grant`, { force: true });
 }
 
-export async function sendDesktopFollowup(request, { env, sender, now, rpc, close, native, threadId, prompt, notification }) {
+export async function sendDesktopFollowup(request, {
+  env, sender, now, rpc, close, native, threadId, prompt, notification, authorizeNotification = dispatchHelloChat,
+}) {
   const pid = await native.requireDesktop();
   const desktopAccount = await rpc("account/read");
   if (desktopAccount.account?.type !== "chatgpt") throw unavailable("The destination Codex desktop needs an existing ChatGPT subscription login.");
@@ -386,8 +389,7 @@ export async function sendDesktopFollowup(request, { env, sender, now, rpc, clos
     const stages = notification ? ["review", "claim"] : [];
     while (now() < deadline) {
       if (stages.length && optionalJson(`${base}.${stages[0]}`)) {
-        const { dispatchHelloChat } = await import("./native-control.js");
-        await authorizeNotificationRelay(base, record, stages.shift(), dispatchHelloChat, now);
+        await authorizeNotificationRelay(base, record, stages.shift(), authorizeNotification, now);
       }
       const observed = observe(base, record, now);
       if (["confirmed", "unavailable"].includes(observed[0])) return receipt(request.id, ...observed);
