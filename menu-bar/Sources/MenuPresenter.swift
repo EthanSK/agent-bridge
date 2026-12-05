@@ -131,8 +131,8 @@ enum MenuPresenter {
         if snapshot.hiddenDeviceCount > 0 {
             rows.append(StatusRow(
                 symbol: "ellipsis.circle", tone: .muted,
-                symbolLabel: Copy.moreDevices(snapshot.hiddenDeviceCount),
-                title: Copy.moreDevices(snapshot.hiddenDeviceCount), detail: nil
+                symbolLabel: Copy.moreRoutes(snapshot.hiddenDeviceCount),
+                title: Copy.moreRoutes(snapshot.hiddenDeviceCount), detail: nil
             ))
         }
         return rows

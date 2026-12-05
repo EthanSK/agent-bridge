@@ -70,7 +70,7 @@ struct OverviewPage: View {
                 let allReachable = reachable == devices.count && snapshot.hiddenDeviceCount == 0
                 let freshness = probe.failure.map { DashCopy.lastKnownBecause(Copy.failureReason($0)) } ?? store.liveFreshness
                 let detail = snapshot.hiddenDeviceCount > 0
-                    ? freshness + " · " + DashCopy.uncheckedRouteCount(snapshot.hiddenDeviceCount)
+                    ? freshness + " · " + Copy.moreRoutes(snapshot.hiddenDeviceCount)
                     : freshness
                 StatTile(
                     value: DashCopy.countOf(reachable, devices.count),

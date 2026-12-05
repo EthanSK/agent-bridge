@@ -273,7 +273,7 @@ struct FeaturesPage: View {
             docPath: "#readme",
             facts: devices.map { snapshot in
                 [D.pairedCount(snapshot.pairedDevices.count)] + (
-                    snapshot.hiddenDeviceCount > 0 ? [D.uncheckedRouteCount(snapshot.hiddenDeviceCount)] : []
+                    snapshot.hiddenDeviceCount > 0 ? [Copy.moreRoutes(snapshot.hiddenDeviceCount)] : []
                 )
             } ?? []
         ))

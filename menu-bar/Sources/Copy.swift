@@ -50,8 +50,8 @@ enum Copy {
     static func routeCount(_ count: Int) -> String { "\(count) routes" }
     static func latency(_ milliseconds: Int) -> String { "\(milliseconds) ms" }
     static func lastKnown(_ detail: String) -> String { "Last known: \(detail)" }
-    static func moreDevices(_ count: Int) -> String {
-        "\(count) more \(count == 1 ? "device" : "devices") not shown"
+    static func moreRoutes(_ count: Int) -> String {
+        "\(count) more \(count == 1 ? "route" : "routes") not shown"
     }
 
     // MARK: Codex inbox

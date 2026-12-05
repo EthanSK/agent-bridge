@@ -224,10 +224,6 @@ extension Copy {
         static func checkResult(_ result: String, _ when: String) -> String { "\(result) · \(when)" }
         static func pairedCount(_ count: Int) -> String { "\(count) paired \(count == 1 ? "device" : "devices")" }
 
-        static func uncheckedRouteCount(_ count: Int) -> String {
-            "\(count) \(count == 1 ? "route" : "routes") outside the check limit"
-        }
-
         // MARK: Messages
 
         static let searchMessages = "Search device, target or ID"
