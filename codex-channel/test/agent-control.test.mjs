@@ -424,7 +424,7 @@ test("a new desktop chat omits the workspace unless the caller requested a proje
         ? [{ id: THREAD, cwd: "/an/app-managed/projectless/folder", createdAt: Math.floor(Date.now() / 1000) }] : [] };
       if (method === "thread/turns/list") {
         assert.equal(args.threadId, THREAD);
-        return { data: [{ id: "native-turn", items: [{ type: "userMessage", content: [{ type: "text", text: prompt }] }] }] };
+        return { data: [{ id: "native-turn", items: [{ type: "userMessage", content: [{ type: "text", text: prompt + "\n" }] }] }] };
       }
       assert.fail(`unexpected App Server call: ${method}`);
     },

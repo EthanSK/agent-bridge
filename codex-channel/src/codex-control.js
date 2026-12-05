@@ -25,7 +25,7 @@ const OPERATIONS = {
   create: { mutates: true, arguments: { cwd: "existing absolute directory", sandbox: "workspace-write | read-only?", title: "string?", prompt: "string?", model: "model ID?", effort: "reasoning effort?", speed: "service tier ID?" }, effect: "Creates an App Server thread record. An optional prompt queues a first turn with the selected sandbox and model settings. Desktop visibility and project assignment require separate verification." },
   "desktop.compose": { mutates: true, arguments: { cwd: "absolute path?", prompt: "string?" }, effect: "Opens a native desktop composer. The prompt is prefilled and still needs submission." },
   "desktop.submit": { mutates: true, arguments: { threadId: "UUID for an existing chat?", cwd: "explicit project path for a new chat?", title: "new chat title?", prompt: "string", model: "model ID", effort: "reasoning effort", pin: "boolean?" }, effect: "Submits one verified prompt in the native macOS Codex app and reads back its exact turn. New chats are pinned by default." },
-  open: { mutates: true, arguments: { threadId: "UUID" }, effect: "Dispatches an exact chat deep link to the running macOS app." },
+  open: { mutates: true, arguments: { threadId: "UUID" }, effect: "Dispatches an exact chat deep link to the verified macOS app, launching it if needed." },
   rename: { mutates: true, arguments: { threadId: "UUID", title: "string" } },
   pin: { mutates: true, arguments: { threadId: "UUID", beforeThreadId: "UUID?" } },
   unpin: { mutates: true, arguments: { threadId: "UUID" } },
@@ -183,8 +183,10 @@ async function readDesktopTurns(rpc, threadId) {
 }
 
 function containsDesktopPrompt(turn, prompt) {
+  // The native editor can persist a final LF after sending the exact draft. Found and fixed by GPT-6.2 Sol.
   return turn.items?.some(item => item.type === "userMessage" && item.content?.length === 1
-    && item.content[0].type === "text" && item.content[0].text === prompt);
+    && item.content[0].type === "text"
+    && (item.content[0].text === prompt || item.content[0].text === prompt + "\n"));
 }
 
 function requestFingerprint(request, sender) {
