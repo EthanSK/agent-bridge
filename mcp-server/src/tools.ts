@@ -14,6 +14,8 @@
  * - bridge_inbox_stats: Get inbox statistics and watcher health
  */
 
+import { randomUUID } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
 import { z } from 'zod';
 import { registerFleetTools } from './fleet.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -1273,15 +1275,27 @@ export function registerTools(server: McpServer): void {
         };
       }
 
-      logInfo(`Running command on ${machineName}: ${command}`);
+      const context = { machine: machine.name, operation_id: randomUUID() };
+      const startedAt = performance.now();
+      logInfo(`Running command on ${machineName}`);
       logEvent({
         event: 'tool.bridge_run_command',
         msg: `Running command on ${machineName}`,
-        context: { machine: machineName, command, timeout_ms: timeout ?? 30000 },
+        context: { ...context, timeout_ms: timeout ?? 30000 },
       });
 
       try {
         const result = await sshExec(machine, command, timeout ?? 30000);
+        logEvent({
+          event: 'tool.bridge_run_command.completed',
+          level: result.exitCode === 0 ? 'info' : 'warn',
+          msg: `Command returned on ${machineName}`,
+          context: {
+            ...context,
+            exit_code: result.exitCode,
+            duration_ms: Math.round(performance.now() - startedAt),
+          },
+        });
         const parts: string[] = [];
 
         if (result.stdout.trim()) {
@@ -1304,7 +1318,7 @@ export function registerTools(server: McpServer): void {
           event: 'tool.bridge_run_command.failed',
           level: 'error',
           msg: `Command failed on ${machineName}`,
-          context: { machine: machineName, command, error: errMsg },
+          context: { ...context, duration_ms: Math.round(performance.now() - startedAt) },
         });
         return {
           content: [

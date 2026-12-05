@@ -3,7 +3,7 @@
   Bundle metadata for the Agent Bridge menu-bar app.
   Key points:
     - CFBundleIdentifier is the stable ID agreed for the app.
-    - LSUIElement = true makes it an agent app: menu-bar icon only, no Dock icon.
+    - LSUIElement = true starts the app in the menu bar. The dashboard can show a Dock icon while open.
     - LSMinimumSystemVersion 13.0 matches SMAppService.mainApp (Open at Login).
     - CFBundleExecutable must match the swiftc -o name placed in Contents/MacOS.
 -->
@@ -27,9 +27,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.1.0</string>
+	<string>0.2.0</string>
 	<key>CFBundleVersion</key>
-	<string>3</string>
+	<string>4</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.developer-tools</string>
 	<key>LSMinimumSystemVersion</key>

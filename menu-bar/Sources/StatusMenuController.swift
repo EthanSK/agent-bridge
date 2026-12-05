@@ -11,6 +11,11 @@
 //  Status rows are non-interactive. They draw their own labels and symbols
 //  because AppKit dims and can remove the artwork from a disabled title.
 //
+//  First row (Ethan's Coding Preferences rule): the app's name and installed
+//  version from its own bundle ("Agent Bridge 0.1.0", AppIdentity). It is the
+//  one clickable row at the top and opens/focuses the dashboard window; Quit
+//  uses the same name. The rest of the menu stays a quick summary.
+//
 //  Lifecycle:
 //    menuWillOpen → read login-item/logs state, ask the store to refresh,
 //                   start the 5-second tick (relative times + cadence)
@@ -31,12 +36,15 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private static let tickInterval: TimeInterval = 5
 
     private let store: StatusStore
+    /// Opens/focuses the dashboard window (DashboardWindowController.show).
+    private let openDashboard: () -> Void
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let menu = NSMenu()
     private var tickTimer: Timer?
 
     // Fixed items. Dynamic rows are inserted directly after the two section
     // headers and tracked in `deviceItems` / `codexItems`.
+    private let appItem = NSMenuItem(title: AppIdentity.menuTitle(), action: nil, keyEquivalent: "")
     private let headerItem = NSMenuItem()
     private let devicesHeader = StatusMenuController.sectionHeader(Copy.devicesSection)
     private let codexHeader = StatusMenuController.sectionHeader(Copy.codexSection)
@@ -45,25 +53,21 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private let refreshItem = NSMenuItem(title: Copy.refresh, action: nil, keyEquivalent: "r")
     private let logsItem = NSMenuItem(title: Copy.showLogs, action: nil, keyEquivalent: "")
     private let loginItem = NSMenuItem(title: Copy.openAtLogin, action: nil, keyEquivalent: "")
-    private let quitItem = NSMenuItem(title: Copy.quit, action: nil, keyEquivalent: "q")
+    private let quitItem = NSMenuItem(title: Copy.quit(AppIdentity.name()), action: nil, keyEquivalent: "q")
 
-    init(store: StatusStore) {
+    init(store: StatusStore, openDashboard: @escaping () -> Void) {
         self.store = store
+        self.openDashboard = openDashboard
         super.init()
         configureStatusButton()
         buildMenu()
-        store.onChange = { [weak self] in self?.render() }
+        // StatusStore supports several observers (this menu + the dashboard).
+        store.observe { [weak self] in self?.render() }
     }
 
-    /// Reopening the app reaches the same menu when macOS hides its status item. — GPT-6.2 Sol
-    func openFromApplications() {
-        guard tickTimer == nil else { return }
-        if let button = statusItem.button, button.window?.isVisible == true {
-            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.minY), in: button)
-        } else {
-            menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
-        }
-    }
+    // Opening the app again from Applications now shows the dashboard window
+    // (AppDelegate.applicationShouldHandleReopen), so the old "pop the menu
+    // up at the mouse" fallback is gone.
 
     // MARK: Setup
 
@@ -115,6 +119,14 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         // clickable), actions stay enabled.
         menu.autoenablesItems = false
         menu.delegate = self
+
+        // First row: "<App name> <version>", opens the dashboard window.
+        appItem.target = self
+        appItem.action = #selector(openDashboardFromMenu(_:))
+        appItem.isEnabled = true
+        appItem.setAccessibilityHelp(DashCopy.menuOpensDashboard)
+        menu.addItem(appItem)
+        menu.addItem(.separator())
 
         headerItem.isEnabled = false
         menu.addItem(headerItem)
@@ -328,6 +340,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     }
 
     // MARK: Actions
+
+    @objc private func openDashboardFromMenu(_ sender: Any?) {
+        openDashboard()
+    }
 
     @objc private func refreshNow(_ sender: Any?) {
         store.refreshNow()

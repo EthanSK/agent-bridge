@@ -2,10 +2,12 @@
 //  BridgePaths.swift
 //  Agent Bridge menu-bar app
 //
-//  Where the bridge keeps its logs, for the "Show Logs in Finder" action.
+//  Where the bridge keeps its logs and shared learnings.
 //
-//  The app only checks whether the log folder/file *exists* and asks Finder to
-//  show it. It never opens, reads or displays log contents.
+//  The menu only checks whether the log folder/file *exists* and asks Finder
+//  to show it. The dashboard additionally reads the unified log through
+//  ActivityLogReader (bounded, allowlisted fields only) and looks at the
+//  learnings store's size/date (file metadata, never its contents).
 //
 
 import AppKit
@@ -52,6 +54,14 @@ enum BridgePaths {
         logsDirectory.appendingPathComponent("agent-bridge.log", isDirectory: false)
     }
 
+    /// Shared-context learnings store (`LEARNINGS_FILE` in the CLI). Only its
+    /// metadata is ever read by the app.
+    static var learningsStore: URL {
+        stateDirectory()
+            .appendingPathComponent("shared-context", isDirectory: true)
+            .appendingPathComponent("learnings.ndjson", isDirectory: false)
+    }
+
     /// Whether there is anything for "Show Logs in Finder" to show.
     static var logsAvailable: Bool {
         FileManager.default.fileExists(atPath: logsDirectory.path)
@@ -60,11 +70,23 @@ enum BridgePaths {
     /// Opens Finder with the unified log selected, or the logs folder if the
     /// log file doesn't exist yet. The folder lives inside a hidden folder, so
     /// Finder is pointed at it directly rather than relying on the sidebar.
+    ///
+    /// Scope: only ever the bridge's own logs folder (or the log inside it),
+    /// computed from `stateDirectory()`, never a path read from a log or a
+    /// snapshot. The folder must really be a folder (not a file or a symlink
+    /// pointing elsewhere) and the log a regular file, so this can't be used
+    /// to open something else in Finder.
     static func revealLogsInFinder() {
         let fileManager = FileManager.default
-        if fileManager.fileExists(atPath: unifiedLog.path) {
+        var isDirectory: ObjCBool = false
+        guard let folderAttributes = try? fileManager.attributesOfItem(atPath: logsDirectory.path),
+              (folderAttributes[.type] as? FileAttributeType) == .typeDirectory,
+              fileManager.fileExists(atPath: logsDirectory.path, isDirectory: &isDirectory),
+              isDirectory.boolValue else { return }
+        if let logAttributes = try? fileManager.attributesOfItem(atPath: unifiedLog.path),
+           (logAttributes[.type] as? FileAttributeType) == .typeRegular {
             NSWorkspace.shared.activateFileViewerSelecting([unifiedLog])
-        } else if fileManager.fileExists(atPath: logsDirectory.path) {
+        } else {
             NSWorkspace.shared.open(logsDirectory)
         }
     }

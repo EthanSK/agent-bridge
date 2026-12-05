@@ -9,6 +9,8 @@
 //
 //  No tooltips are defined anywhere in the app on purpose (same reason).
 //
+//  The dashboard window's strings are in DashboardCopy.swift (Copy.Dashboard).
+//
 
 import Foundation
 
@@ -123,7 +125,9 @@ enum Copy {
     static let showLogs = "Show Logs in Finder"
     static let openAtLogin = "Open at Login"
     static let openAtLoginNeedsApproval = "Open at Login (Needs Approval)"
-    static let quit = "Quit Agent Bridge"
+    /// "Quit Agent Bridge". Takes the name from the running bundle
+    /// (AppIdentity.name()) so Quit always matches the menu's first row.
+    static func quit(_ appName: String) -> String { "Quit \(appName)" }
 
     // MARK: Open at Login error
 

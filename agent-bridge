@@ -9,7 +9,7 @@ set -euo pipefail
 
 INVOKED_AS="$(basename "$0")"
 
-VERSION="4.13.0"
+VERSION="4.14.0"
 
 # -- Colours (ANSI) ----------------------------------------------------------
 RED='\033[0;31m'
@@ -1695,8 +1695,16 @@ cmd_run() {
     try_host="$host"; try_port="$port"; chosen="lan"
   fi
 
+  local operation_id run_context
+  # Keep logging best-effort on minimal systems without uuidgen. Old or
+  # uncorrelated records still describe the individual observed phase.
+  operation_id="$(uuidgen 2>/dev/null | tr '[:upper:]' '[:lower:]')" || operation_id=""
+  run_context="\"machine\":\"$(_path_cache_json_escape "$machine_name")\""
+  if [ -n "$operation_id" ]; then
+    run_context="$run_context,\"operation_id\":\"$operation_id\""
+  fi
   printf "${DIM}  Running command on %s (via %s)...${RESET}\n" "$machine_name" "$chosen"
-  log_event info "cli.run.start" "running command on $machine_name" "{\"machine\":\"$machine_name\",\"path\":\"$chosen\",\"command_length\":${#command}}"
+  log_event info "cli.run.start" "running command on $machine_name" "{$run_context,\"path\":\"$chosen\",\"command_length\":${#command}}"
 
   local exit_code=0
   local stderr_file client_log
@@ -1724,10 +1732,10 @@ cmd_run() {
   printf '\n'
   if [ "$exit_code" -eq 0 ]; then
     ok "command completed on $machine_name (exit 0)"
-    log_event info "cli.run.done" "command completed on $machine_name" "{\"machine\":\"$machine_name\",\"exit_code\":0}"
+    log_event info "cli.run.done" "command completed on $machine_name" "{$run_context,\"exit_code\":0}"
   else
     printf "${YELLOW}  command on %s exited with code %d.${RESET}\n" "$machine_name" "$exit_code"
-    log_event warn "cli.run.failed" "command on $machine_name exited non-zero" "{\"machine\":\"$machine_name\",\"exit_code\":$exit_code}"
+    log_event warn "cli.run.failed" "command on $machine_name exited non-zero" "{$run_context,\"exit_code\":$exit_code}"
   fi
 
   exit "$exit_code"

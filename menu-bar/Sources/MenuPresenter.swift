@@ -7,6 +7,8 @@
 //
 //  Layout of the menu (top to bottom):
 //
+//    Agent Bridge 0.1.0       ← name + bundle version; opens the dashboard
+//    ─────
 //    [Mac]  <bridge name for this Mac>
 //           This Mac · Checked just now
 //    ─────
