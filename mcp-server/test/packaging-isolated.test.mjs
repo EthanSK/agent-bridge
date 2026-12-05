@@ -117,6 +117,10 @@ test("isolated mcp-server artifact (NO codex-channel): initializes, lists ALL to
     { id: 5, method: "tools/call", params: { name: "bridge_send_message", arguments: {
       machine: "local", message: "bad sender", target: "openclaw/default", from_target: "../sender",
     } } },
+    { id: 6, method: "tools/call", params: { name: "bridge_control", arguments: {
+      machine: "local", adapter: "codex", request: { version: 1, id: "0199aaaa-bbbb-4ccc-8ddd-eeeeffff0001",
+        expiresAt: Date.now() / 1000 + 60, operation: "capabilities", arguments: {} },
+    } } },
   ]);
 
   const init = responses.get(1);
@@ -133,6 +137,7 @@ test("isolated mcp-server artifact (NO codex-channel): initializes, lists ALL to
     "bridge_clear_inbox",
     "bridge_inbox_stats",
     "bridge_notify",
+    "bridge_control",
     "bridge_learnings_add",
     "bridge_learnings_search",
     "bridge_codex_bind",
@@ -164,6 +169,10 @@ test("isolated mcp-server artifact (NO codex-channel): initializes, lists ALL to
   const text = codexCall?.result?.content?.[0]?.text ?? "";
   assert.match(text, /codex-channel runtime not found/i);
   assert.match(text, /AGENT_BRIDGE_SOURCE_DIR/, "error is actionable");
+
+  const control = JSON.parse(responses.get(6)?.result?.content?.[0]?.text ?? "null");
+  assert.equal(control?.state, "unavailable");
+  assert.match(control?.message ?? "", /control runtime is unavailable/i);
 
   const invalidTarget = responses.get(4)?.result?.content?.[0]?.text ?? "";
   assert.match(invalidTarget, /codex\/<alias>/, "invalid target help names the Codex form");

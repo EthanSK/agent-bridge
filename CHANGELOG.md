@@ -1,5 +1,14 @@
 # Changelog
 
+## agent-bridge 4.12.0
+
+- Added typed CLI and MCP controls for Codex chats and the optional Hello Chat adapter on paired Macs.
+- Added exact-thread queue checks for controller follow-ups and versioned receipts for mutations and retries.
+- Added discovery of the destination Mac's current Codex keyboard bindings and native dispatch to the verified foreground Codex process.
+- Submit a verified prompt through the native Codex desktop editor with its desktop tools, select the requested model and reasoning, and verify the resulting turn and bottom pin.
+- Keep new desktop chats projectless unless the request supplies a folder. Stop at workspace trust, active input or an existing draft.
+- Let native link opening launch a verified installed Codex app while keyboard commands continue to require its running process.
+
 ## agent-bridge 4.10.3 — 2026-11-28
 
 - Prefer the Codex executable bundled with ChatGPT on macOS so Agent Bridge uses the desktop app's current model catalogue.

@@ -1,0 +1,27 @@
+ObjC.import('AppKit');
+ObjC.import('ApplicationServices');
+
+function run(argv) {
+  const [pidText, keyCodeText, flagsText, expiresAtText] = argv;
+  const pid = Number(pidText);
+  const keyCode = Number(keyCodeText);
+  const flags = Number(flagsText);
+  const expiresAt = Number(expiresAtText);
+  const front = $.NSWorkspace.sharedWorkspace.frontmostApplication;
+  if (!front || Number(front.processIdentifier) !== pid || ObjC.unwrap(front.bundleIdentifier) !== 'com.openai.codex'
+      || ObjC.unwrap(front.bundleURL.path) !== '/Applications/ChatGPT.app') return 'background';
+  if (!$.AXIsProcessTrusted()) return 'permission';
+  // Post to the verified app PID. A focus change cannot send this shortcut
+  // to a password dialog or to a different running app.
+  const down = $.CGEventCreateKeyboardEvent(null, keyCode, true);
+  const up = $.CGEventCreateKeyboardEvent(null, keyCode, false);
+  if (!down || !up) throw Error('Could not make native key events');
+  $.CGEventSetFlags(down, flags);
+  $.CGEventSetFlags(up, flags);
+  // Interpreter startup and event preparation both consume the request's lifetime.
+  // Once the key is down, always send its paired release.
+  if (!Number.isFinite(expiresAt) || Date.now() / 1000 >= expiresAt) return 'expired';
+  $.CGEventPostToPid(pid, down);
+  $.CGEventPostToPid(pid, up);
+  return 'sent';
+}

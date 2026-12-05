@@ -831,7 +831,7 @@ export class ThreadSession {
    *
    * @returns {{ turnId: string|null }|{ busy: true }}
    */
-  async startTurn({ text, clientUserMessageId, timeoutMs = 30_000 }) {
+  async startTurn({ text, clientUserMessageId, timeoutMs = 30_000, creationSettings }) {
     const turnCwd = this.binding.cwd
       ?? (this.binding.policy.sandbox === "workspace-write" ? this.effectiveCwd : null);
     const params = {
@@ -844,6 +844,11 @@ export class ThreadSession {
       // back as userMessage.clientId — the dedupe probe's exact-match key).
       // There is deliberately NO drop-and-retry fallback for this field.
       ...(clientUserMessageId ? { clientUserMessageId } : {}),
+      // `delivery` only passes these for a controller-created thread's first
+      // exact message. Existing bindings retain their established settings.
+      ...(creationSettings ? { model: creationSettings.model } : {}),
+      ...(creationSettings?.effort ? { effort: creationSettings.effort } : {}),
+      ...(creationSettings?.serviceTier ? { serviceTierForTurn: creationSettings.serviceTier } : {}),
     };
     // The original thread settings MUST be durable before the RPC. If this
     // throws, no request has left the process.

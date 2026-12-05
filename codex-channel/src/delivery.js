@@ -471,7 +471,7 @@ export class AliasDelivery {
         if (error?.code === "ENOENT") continue;
         throw new Error(`cannot read staged Codex message ${stagedFile}: ${String(error?.message ?? error)}`, { cause: error });
       }
-      const validated = validateInboundForAlias(raw, this.alias);
+      const validated = validateInboundForAlias(raw, this.alias, this.binding.threadId, this.binding.boundBy);
       if (!validated.message) {
         if (meta?.possiblySent) {
           persistIndeterminateTombstone(id, this.env);
@@ -594,7 +594,7 @@ export class AliasDelivery {
       }
       const raw = safeRead(filePath);
       if (raw === null) continue;
-      const validated = validateInboundForAlias(raw, this.alias);
+      const validated = validateInboundForAlias(raw, this.alias, this.binding.threadId, this.binding.boundBy);
       if (!validated.message) {
         this.quarantine(filePath, validated.error);
         continue;
@@ -989,7 +989,7 @@ export class AliasDelivery {
       // Steering is ONLY safe into a turn WE started (bridge-owned): its
       // policies are known because we set them. Never steer a foreign
       // Desktop/TUI turn — turn/steer cannot apply safe policies.
-      const steering = this.binding.policy.steering === true
+      const steering = entry.message.queueOnly !== true && this.binding.policy.steering === true
         && session.turnActive
         && session.activeTurnOurs === true
         && session.activeTurnId;
@@ -1093,6 +1093,7 @@ export class AliasDelivery {
           text,
           clientUserMessageId: entry.id,
           timeoutMs: this.binding.policy.turnTimeoutMs ?? undefined,
+          ...(entry.message.creationSettings ? { creationSettings: entry.message.creationSettings } : {}),
         });
       } catch (err) {
         const detail = String(err?.message ?? err);
