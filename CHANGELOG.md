@@ -1,5 +1,10 @@
 # Changelog
 
+## agent-bridge 4.17.0 — 2026-12-05
+
+- Send native follow-ups to existing Codex chats on paired Macs without changing the recipient's composer settings or requiring a binding.
+- Verify whether the recipient recorded the message in a new or already-running turn, and check the original request after a lost receipt.
+
 ## agent-bridge 4.16.0 — 2026-12-05
 
 - Open device details and Codex Inbox sections directly from the macOS menu.

@@ -23,6 +23,14 @@ Each entry looks like:
 
 ---
 **Date:** 2026-12-05
+**Trigger:** Sending a follow-up to an existing desktop Codex chat.
+**Symptom:** The Accessibility route stopped on the recipient's model picker. A headless resume could also encounter a Desktop writer and could not use Desktop host tools.
+**Fix:** Wake a new, empty, unpinned chat in the destination desktop and use its native send tool with the exact recipient and prompt. Verify the relay's actual Sol turn and consume an exclusive claim before calling native send. Keep the recipient's model picker, draft, sidebar and bindings out of the send path.
+**Guard:** Native acceptance can precede the recipient's saved item. Match the native delegation item to the exact source relay, recipient and decoded payload. A persisted item can belong to an already-running turn while its current tool call continues. For cleanup a Desktop-owned writer can outlive the relay turn, so the relay can use the native archive tool for itself after checking ownership.
+
+---
+
+**Date:** 2026-12-05
 **Trigger:** Make the macOS status rows open their dashboard details.
 **Finding:** A menu view replaces the standard item drawing and event handling. A standard AppKit menu item supplies native activation and accessibility, with a subtitle available starting at macOS 14.4.
 **Fix:** Use ordinary menu items with typed dashboard destinations. Grouped devices carry the route ID behind the label. Aggregate inbox rows focus their matching section. Use the same total waiting count for the inbox tile and menu row, including queued messages for unconnected targets.

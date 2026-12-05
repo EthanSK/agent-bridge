@@ -10,6 +10,7 @@ import { leaseFresh, readLease } from "./service.js";
 import { CHANNEL_VERSION } from "./version.js";
 import { assertFreshRequest, ControlError, isControlId, receipt } from "./control-protocol.js";
 import { nativeCodexControl } from "./native-control.js";
+import { readFollowupStatus, sendDesktopFollowup } from "./desktop-followup.js";
 
 const OPERATIONS = {
   capabilities: { arguments: {} },
@@ -24,7 +25,8 @@ const OPERATIONS = {
   "settings.set": { mutates: true, arguments: { scope: "userDefaults", expectedVersion: "settings.read userVersion", model: "model ID?", effort: "reasoning effort?", speed: "service tier ID?" }, effect: "Changes the destination user's Codex App Server defaults using the version returned by settings.read. Existing desktop composer settings have their own controls." },
   create: { mutates: true, arguments: { cwd: "existing absolute directory", sandbox: "workspace-write | read-only?", title: "string?", prompt: "string?", model: "model ID?", effort: "reasoning effort?", speed: "service tier ID?" }, effect: "Creates an App Server thread record. An optional prompt queues a first turn with the selected sandbox and model settings. Desktop visibility and project assignment require separate verification." },
   "desktop.compose": { mutates: true, arguments: { cwd: "absolute path?", prompt: "string?" }, effect: "Opens a native desktop composer. The prompt is prefilled and still needs submission." },
-  "desktop.submit": { mutates: true, arguments: { threadId: "UUID for an existing chat?", cwd: "explicit project path for a new chat?", title: "new chat title?", prompt: "string", model: "model ID", effort: "reasoning effort", pin: "boolean?" }, effect: "Submits one verified prompt in the native macOS Codex app and reads back its exact turn. New chats are pinned by default." },
+  "desktop.submit": { mutates: true, arguments: { threadId: "UUID for an existing chat?", cwd: "explicit project path for a new chat?", title: "new chat title?", prompt: "string", model: "model ID for a new chat?", effort: "reasoning effort for a new chat?", pin: "boolean for a new chat?" }, effect: "Sends a verified native follow-up to an existing desktop chat, or submits to a new macOS Codex chat. New chats are pinned by default." },
+  "desktop.followup.status": { arguments: { requestId: "original desktop.submit request UUID" }, effect: "Checks the exact target delivery and temporary relay cleanup for a previous desktop follow-up from this sender." },
   open: { mutates: true, arguments: { threadId: "UUID" }, effect: "Dispatches an exact chat deep link to the verified macOS app, launching it if needed." },
   rename: { mutates: true, arguments: { threadId: "UUID", title: "string" } },
   pin: { mutates: true, arguments: { threadId: "UUID", beforeThreadId: "UUID?" } },
@@ -232,6 +234,7 @@ async function withMutationRecord(ctx, operation) {
 export async function dispatchCodex(request, {
   env = process.env, platform = process.platform, now = Date.now,
   native = nativeCodexControl({ env, platform, now }),
+  followup = sendDesktopFollowup,
   connect = options => CodexAppServerClient.spawn(options),
   sender = "local", machine = "local",
 } = {}) {
@@ -266,6 +269,7 @@ export async function dispatchCodex(request, {
           fromTarget: str(args, "fromTarget", { optional: true }), queueOnly: request.operation === "queue" });
         return receipt(request.id, "accepted", queued, "The destination accepted the exact-thread message into its queue.");
       }
+      if (request.operation === "desktop.followup.status") return readFollowupStatus(request, ctx, uuid(args, "requestId"));
       if (request.operation === "commands.list") {
         if (platform !== "darwin") throw new ControlError("unavailable", "Native Codex commands require macOS.");
         let shortcuts;
@@ -363,6 +367,14 @@ export async function dispatchCodex(request, {
           if (threadId && (cwd || title)) invalid("Use cwd and title only for a new chat.");
           if (args.pin !== undefined && typeof args.pin !== "boolean") invalid("pin must be a boolean.");
           const prompt = str(args, "prompt", { max: 4_096 });
+          if (threadId) {
+            // Existing follow-ups preserve the recipient's desktop settings. Older
+            // callers may still send the model, effort and pin fields for this route.
+            return await followup(request, { ...ctx, rpc, native, threadId, prompt, close: async () => {
+              await client.close();
+              client = null;
+            } });
+          }
           const model = await lookupModel(rpc, str(args, "model"));
           const effort = str(args, "effort");
           verifyModelOptions(model, effort);
@@ -372,40 +384,24 @@ export async function dispatchCodex(request, {
             ?.some(option => option.reasoningEffort === level)).map(level => effortLabels[level]);
           if (!effortName || !model.displayName) invalid("Could not identify the native model and reasoning labels.");
 
-          let nativeTitle = null;
-          let previous = [];
-          if (threadId) {
-            const thread = selectedThread(await rpc("thread/read", { threadId }), threadId);
-            nativeTitle = thread.name;
-            if (!nativeTitle || thread.status?.type === "active") throw new ControlError("conflict", "The target chat must have a saved title and be idle.");
-            const { data, nextCursor } = await recentDesktopThreads(rpc, { searchTerm: nativeTitle });
-            const named = data?.filter(row => row.name === nativeTitle) ?? [];
-            if (nextCursor || named.length !== 1 || named[0].id !== threadId) {
-              throw new ControlError("conflict", "The target chat title could not be verified uniquely.");
-            }
-            previous = (await readDesktopTurns(rpc, threadId)).map(turn => turn.id);
-          } else {
-            previous = (await recentDesktopThreads(rpc)).data?.map(thread => thread.id) ?? [];
-          }
-          const link = threadId ? `codex://threads/${threadId}`
-            : `codex://threads/new?${new URLSearchParams({ ...(cwd ? { path: cwd } : {}), prompt })}`;
-          const pinned = (args.pin ?? !threadId) ? await lookupSection(rpc, section => section.name === "Pinned") : null;
+          const previous = (await recentDesktopThreads(rpc)).data?.map(thread => thread.id) ?? [];
+          const link = `codex://threads/new?${new URLSearchParams({ ...(cwd ? { path: cwd } : {}), prompt })}`;
+          const pinned = args.pin !== false ? await lookupSection(rpc, section => section.name === "Pinned") : null;
           mayHaveChanged = true;
-          await native.submitDraft(request, { link, threadTitle: nativeTitle, prompt, model: model.displayName, effort: effortName, effortOrder });
-          partial = { threadId: threadId ?? null, submitted: true, model: model.model, effort };
+          await native.submitDraft(request, { link, threadTitle: null, prompt, model: model.displayName, effort: effortName, effortOrder });
+          partial = { threadId: null, submitted: true, model: model.model, effort };
 
           const started = now();
           let verified;
           for (let attempt = 0; attempt < 8; attempt += 1) {
-            const candidates = threadId ? [{ id: threadId }]
-              : ((await recentDesktopThreads(rpc)).data ?? []).filter(thread => !previous.includes(thread.id)
+            const candidates = ((await recentDesktopThreads(rpc)).data ?? []).filter(thread => !previous.includes(thread.id)
                 && (!cwd || thread.cwd === cwd) && thread.createdAt * 1_000 >= started - 30_000);
             if (candidates.length > 5) throw new Error("Too many recent desktop chats to identify the exact turn.");
             const matches = [];
             for (const candidate of candidates) {
               const turns = await readDesktopTurns(rpc, candidate.id);
               for (const turn of turns) {
-                if ((!threadId || !previous.includes(turn.id)) && containsDesktopPrompt(turn, prompt)) {
+                if (containsDesktopPrompt(turn, prompt)) {
                   matches.push({ threadId: candidate.id, turnId: turn.id });
                 }
               }

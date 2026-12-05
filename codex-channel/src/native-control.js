@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertFreshRequest, ControlError, isControlId, parseReceipt, receipt, runControlProcess } from "./control-protocol.js";
 import { codexStateDir } from "./paths.js";
+import { MACOS_DESKTOP_CODEX } from "./app-server-client.js";
 
 const HELLO_CHAT_APP = "/Applications/HelloChat.app";
 const CODEX_APP = "/Applications/ChatGPT.app";
@@ -226,6 +227,21 @@ export function nativeCodexControl({ env = process.env, platform = process.platf
       const opened = await run("/usr/bin/open", ["-a", CODEX_APP, link], { timeoutMs: 8_000 });
       if (opened.code !== 0) return receipt(request.id, "unknown", result, "macOS did not confirm opening the Codex link.");
       return receipt(request.id, "sent", result, "macOS dispatched the link to Codex. Desktop state requires readback.");
+    },
+    async wakeFollowup(pid, threadId, broker, deadline) {
+      if (!isControlId(threadId) || now() >= deadline || await requireDesktop() !== pid) {
+        throw new ControlError("unavailable", "The destination desktop changed before the relay could start.");
+      }
+      const queued = await run(MACOS_DESKTOP_CODEX, ["queue", "--thread", threadId, `--message=${broker}`], {
+        timeoutMs: Math.max(1, Math.min(6000, deadline - now())), maxBytes: 4096,
+      });
+      if (queued.code !== 0 || now() >= deadline || await requireDesktop() !== pid) {
+        throw new ControlError("unavailable", "Codex could not safely queue and wake the temporary relay.");
+      }
+      const result = await run("/usr/bin/open", ["-g", "-a", CODEX_APP, `codex://threads/wake/${threadId}`], {
+        timeoutMs: Math.max(1, Math.min(4000, deadline - now())), maxBytes: 4096,
+      });
+      if (result.code !== 0) throw new ControlError("unknown", "macOS did not confirm the background relay wake.");
     },
     async submitDraft(request, draft) {
       await requireDesktop({ running: false });

@@ -48,7 +48,7 @@ import { codexStateDir } from "./paths.js";
  */
 export const MIN_CODEX_VERSION = "0.145.0";
 const DEFAULT_LINE_BUFFER_MAX = 1_000_000;
-const MACOS_DESKTOP_CODEX = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex";
+export const MACOS_DESKTOP_CODEX = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex";
 const ABSOLUTE_LINE_BUFFER_MAX = 64 * 1024 * 1024;
 // The private runtime setting survives normal service restarts. It belongs
 // outside the source checkout so updates do not erase an operator's limit.
