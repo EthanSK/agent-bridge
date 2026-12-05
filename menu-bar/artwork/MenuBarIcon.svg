@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 18 18">
+  <title>Agent Bridge menu bar</title>
+  <g fill="none" stroke="#000">
+    <path d="M1.03 12L3.9 2.55L7.35 6.78Q8.1 7.62 9 7.62Q9.9 7.62 10.65 6.78L14.1 2.55L16.97 12" stroke-width="1.18" stroke-linejoin="round"/>
+    <path d="M6.1 5.24V12.1M11.9 5.24V12.1" stroke-width=".8"/>
+    <path d="M2.54 1.5H3.56V16.5H2.54ZM4.24 1.5H5.26V16.5H4.24ZM12.74 1.5H13.76V16.5H12.74ZM14.44 1.5H15.46V16.5H14.44Z" fill="#000" stroke="none"/>
+    <path d="M2.54 2.45H5.26M12.74 2.45H15.46M2.54 5.08H5.26M12.74 5.08H15.46" stroke-width="1"/>
+    <path d="M.55 12.25H17.45" stroke-width="1.8"/>
+  </g>
+</svg>

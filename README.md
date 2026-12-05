@@ -57,6 +57,30 @@ agent-bridge is designed for people to use, but first-time setup still depends o
 - Open an issue at <https://github.com/EthanSK/agent-bridge/issues> with the failure mode and your environment details.
 - PRs are welcome — especially small fixes for cross-platform paths, alternate install locations, and harness-specific quirks.
 
+## macOS menu bar
+
+Open **Agent Bridge** from the menu bar to check your paired devices and the
+local Codex inbox. Device reachability refreshes while the panel is open and
+uses the same SSH route as `agent-bridge status`. The panel reports queue counts
+without opening or consuming messages. Use the menu to refresh or open the
+bridge logs in Finder.
+
+Build the optional macOS 13+ app with Xcode Command Line Tools from this checkout:
+
+```sh
+bash scripts/build-menu-bar.sh ./build.noindex/menu-bar
+```
+
+Move `build.noindex/menu-bar/Agent Bridge.app` to Applications or `~/Applications`
+and open it. The app checks the existing bridge configuration. The local Codex
+inbox view requires your installed Agent Bridge CLI and Codex channel. The app
+can start at login if you enable **Open at Login** in its menu.
+
+The bridge-only menu image comes from the [original Golden Gate artwork](https://github.com/EthanSK/AgentFlow/blob/7de80ecf/companions/youtube-bridge/artwork/MenuBarIcon.svg).
+The full-colour app icon uses the bridge scene from the same project's
+[Bay Day artwork](https://github.com/EthanSK/AgentFlow/blob/5257d7ff/companions/youtube-bridge/artwork/AppIcon.svg).
+The editable SVGs and their raster exports are in [`menu-bar/artwork`](menu-bar/artwork).
+
 ---
 
 ## For agents setting this up

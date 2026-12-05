@@ -1803,11 +1803,12 @@ cmd_list() {
 }
 
 cmd_status() {
-  local machine_name=""
+  local machine_name="" as_json=0
 
   while [ $# -gt 0 ]; do
     case "$1" in
       --help|-h)       cmd_status_help; exit 0 ;;
+      --json)          as_json=1; shift ;;
       --probe|--fresh)
         # Accepted for compatibility. 3.4.2+ endpoint selection ignores
         # the legacy path cache, so this does not change the probed endpoint.
@@ -1817,10 +1818,6 @@ cmd_status() {
       *)               machine_name="$1"; shift ;;
     esac
   done
-
-  printf '\n'
-  printf "${BOLD}${CYAN}  agent-bridge status${RESET}\n"
-  printf '\n'
 
   # Timestamp helper in milliseconds.
   _status_now_ms() {
@@ -1855,12 +1852,31 @@ cmd_status() {
     if [ -n "$keypath" ] && [ "$keypath" != "(system default)" ]; then
       args+=("-i" "$keypath" "-o" "IdentitiesOnly=yes")
     fi
+    if [ "$as_json" -eq 1 ]; then
+      args+=("-o" "BatchMode=yes" "-o" "ServerAliveInterval=5" "-o" "ServerAliveCountMax=1")
+    fi
     args+=("${user}@${try_host}" "echo ok")
 
     local start_time end_time probe_exit=0
     start_time="$(_status_now_ms)"
     ssh "${args[@]}" </dev/null >/dev/null 2>&1 || probe_exit=$?
     end_time="$(_status_now_ms)"
+
+    # The menu can refresh repeatedly. Its probes do not write the path cache
+    # or append log entries, and the snapshot excludes SSH connection details.
+    if [ "$as_json" -eq 1 ]; then
+      local reachability=error latency_ms=null escaped_name
+      if [ "$probe_exit" -eq 0 ]; then
+        reachability=reachable
+        latency_ms=$((end_time >= start_time ? end_time - start_time : 0))
+      elif [ "$probe_exit" -eq 255 ]; then
+        reachability=unreachable
+      fi
+      escaped_name="$(_path_cache_json_escape "$name")"
+      printf '{"name":"%s","reachability":"%s","transport":"%s","latencyMs":%s}\n' \
+        "$escaped_name" "$reachability" "$chosen" "$latency_ms"
+      return 0
+    fi
 
     if [ "$probe_exit" -eq 0 ]; then
       local latency=$((end_time - start_time))
@@ -1886,6 +1902,15 @@ cmd_status() {
       "{\"machine\":\"$name\",\"path\":\"$path_label\",\"host\":\"$try_host\"}"
     return 1
   }
+
+  if [ "$as_json" -eq 1 ]; then
+    status_json "$machine_name"
+    return
+  fi
+
+  printf '\n'
+  printf "${BOLD}${CYAN}  agent-bridge status${RESET}\n"
+  printf '\n'
 
   if [ -n "$machine_name" ]; then
     if is_local_machine "$machine_name"; then
@@ -1933,6 +1958,48 @@ cmd_status() {
   printf '\n'
 }
 
+# Keep a stable pairing order while overlapping SSH checks for a quick menu refresh.
+status_json() (
+  local machine_name="$1" local_name names name records_dir combined
+  local count=0 active=0 index
+  local pids=()
+  set -e
+
+  local_name="$(get_machine_name)"
+  if [ -z "$machine_name" ]; then
+    names="$(cfg_list_names)"
+  elif is_local_machine "$machine_name"; then
+    names=""
+  else
+    names="$(cfg_real_name "$machine_name")" || die "Machine \"$machine_name\" not found. Run 'agent-bridge list' to see paired machines."
+  fi
+
+  records_dir="$(mktemp -d)"
+  trap 'rm -rf "$records_dir"' EXIT
+  trap 'exit 1' HUP INT TERM
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    check_machine "$name" > "$records_dir/$count" &
+    pids[$active]=$!
+    count=$((count + 1))
+    active=$((active + 1))
+
+    if [ "$active" -eq 8 ]; then
+      for index in "${pids[@]}"; do wait "$index"; done
+      active=0
+      pids=()
+    fi
+  done <<< "$names"
+  for ((index = 0; index < active; index++)); do wait "${pids[$index]}"; done
+
+  # Assemble before printing so an interrupted probe never produces partial JSON.
+  combined="$(
+    for ((index = 0; index < count; index++)); do cat "$records_dir/$index"; done
+  )"
+  printf '{"localName":"%s","devices":[%s]}\n' \
+    "$(_path_cache_json_escape "$local_name")" "${combined//$'\n'/,}"
+)
+
 cmd_status_help() {
   printf 'Usage: agent-bridge status [--probe|--fresh] [machine]\n\n'
   printf 'Check if paired machine(s) are reachable.\n'
@@ -1944,6 +2011,7 @@ cmd_status_help() {
   printf 'configured preferred path only.\n\n'
   printf 'Options:\n'
   printf '  --probe, --fresh   Retained for compatibility. No-op in 3.4.2+.\n'
+  printf '  --json             Read-only device snapshot for apps and scripts.\n'
   printf '  -h, --help         Show this help\n'
 }
 
