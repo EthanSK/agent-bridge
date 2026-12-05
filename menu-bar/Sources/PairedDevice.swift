@@ -15,7 +15,7 @@ struct PairedDevice: Equatable {
     }
     var reachability: DeviceSnapshot.Device.Reachability { preferredRoute?.reachability ?? .unknown }
 
-    private static let configured = (UserDefaults.standard.dictionary(forKey: "DeviceRouteGroups") ?? [:])
+    static let configured = (UserDefaults.standard.dictionary(forKey: "DeviceRouteGroups") ?? [:])
 
     static func group(_ routes: [DeviceSnapshot.Device], groups: [String: Any] = configured) -> [Self] {
         var names: [String: String] = [:]

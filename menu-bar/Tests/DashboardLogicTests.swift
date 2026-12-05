@@ -131,6 +131,16 @@ import Foundation
         precondition(grouped.first?.routes.map(\.name) == ["Desk", "OldDesk"])
         precondition(grouped.first?.reachability == .reachable)
 
+        let retained = DeviceRowModel.rows(snapshot: snapshot, history: history, groups: ["Desk": ["Old-Mac"]])
+        let deskWithHistory = retained.first { $0.name == "Desk" }!
+        precondition(retained.map(\.name) == ["Laptop", "Mac-mini", "Studio", "Desk"],
+                     "a verified retired route cannot appear as a second device")
+        precondition(deskWithHistory.retiredRoutes == ["Old-Mac"] && deskWithHistory.matches("old-mac"))
+        precondition(deskWithHistory.live?.name == "Desk" && deskWithHistory.routes.map(\.name) == ["Desk"])
+        let partialSnapshot = DeviceSnapshot(localName: snapshot.localName, devices: snapshot.devices, hiddenDeviceCount: 1)
+        let partialRows = DeviceRowModel.rows(snapshot: partialSnapshot, history: history, groups: ["Desk": ["Old-Mac"]])
+        precondition(partialRows.last?.name == "Old-Mac", "a capped snapshot cannot establish that a route retired")
+
         // MARK: Filters
         let sent = DashboardPresenter.messageEvents(history.events, scope: .sent, device: nil, search: "")
         precondition(sent.count == 3 && sent.allSatisfy { $0.kind.category == .outbound })
