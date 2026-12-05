@@ -2,6 +2,8 @@
 
 You are an AI coding agent with agent-bridge installed. This machine is a **peer** in a bidirectional bridge -- it can both send commands to and receive commands from other paired machines.
 
+When changing Agent Bridge's own source, use [TESTING.md](TESTING.md) for each component's tests and the live-bridge boundaries.
+
 ## Debugging agent-bridge: read this FIRST
 
 **Before investigating any agent-bridge issue — a dropped message, an unreachable machine, a silent OpenClaw, anything — the first thing you do is:**
