@@ -116,6 +116,8 @@ extension Copy {
         static let columnMessageID = "Message ID"
         static let columnStatus = "Status"
         static let columnConnection = "Connection"
+        static let connectionRoute = "Connection route"
+        static let thisDeviceDetail = "Local inbox and receiver status are available in Codex Inbox and Diagnostics."
         static let columnLastMessage = "Last message"
         static let columnLastCommand = "Last command"
         static let columnFrom = "From"

@@ -1,34 +1,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-    <title>Agent Bridge app icon</title>
-    <defs>
-      <clipPath id="tile"><rect width="824" height="824" rx="185" /></clipPath>
-      <linearGradient id="sky" x1="300" y1="100" x2="640" y2="720" gradientUnits="userSpaceOnUse" gradientTransform="translate(-100 -100)">
-      <stop offset="0" stop-color="#FF4F8B" />
-      <stop offset="0.5" stop-color="#FF7A5A" />
-      <stop offset="1" stop-color="#FFBE55" />
+  <title>Agent Bridge app icon</title>
+  <defs>
+    <linearGradient id="tile" x1="170" y1="100" x2="840" y2="890" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#373AAB"/>
+      <stop offset=".54" stop-color="#23266F"/>
+      <stop offset="1" stop-color="#171C49"/>
     </linearGradient>
-
-    <linearGradient id="sea" x2="0" y2="1"><stop stop-color="#199BA0" /><stop offset="1" stop-color="#145071" /></linearGradient>
-    </defs>
-    <g transform="translate(100 100)">
-      <g clip-path="url(#tile)">
-        <rect width="824" height="824" fill="url(#sky)" />
-
-    <circle cx="406" cy="268" r="118" fill="#FFD774" />
-    <path d="M0 452Q82 408 169 442T339 450Q453 413 525 441Q653 405 824 448V824H0Z" fill="#91C6B7" />
-    <path d="M0 480Q265 447 478 485T824 463V824H0Z" fill="url(#sea)" />
-    <path d="M0 339Q114 337 207 145C338 347 477 347 609 145Q708 332 824 339" fill="none" stroke="#8B292C" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" />
-    <path d="M107 293V350M316 267V350M410 295V350M501 268V350M718 294V350" fill="none" stroke="#8B292C" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" />
-    <path d="M184 151V508M229 151V508M586 151V508M631 151V508" fill="none" stroke="#8B292C" stroke-width="29" stroke-linecap="round" stroke-linejoin="round" />
-    <path d="M182 195H230M182 265H230M585 195H633M585 265H633" fill="none" stroke="#D6523B" stroke-width="25" stroke-linecap="round" stroke-linejoin="round" />
-    <path d="M0 359H824" fill="none" stroke="#8B292C" stroke-width="49" stroke-linecap="round" stroke-linejoin="round" />
-    <path d="M0 347H824" fill="none" stroke="#D6523B" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" />
-    <path d="M171 500H241M573 500H644" fill="none" stroke="#8B292C" stroke-width="19" stroke-linecap="round" stroke-linejoin="round" />
-    <path d="M92 535H226M604 538H740" fill="none" stroke="#79CBBA" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" />
-    <path d="M0 598C168 550 286 594 390 659C516 738 636 750 824 686V824H0Z" fill="#146A88" />
-    <path d="M-8 594C168 551 282 593 390 659C526 743 645 748 837 684" fill="none" stroke="#DAFCEF" stroke-width="19" stroke-linecap="round" stroke-linejoin="round" />
-    <path d="M93 697Q175 689 239 720M615 805Q700 803 752 773" fill="none" stroke="#4BB3B5" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" />
-        <rect x="2" y="2" width="820" height="820" rx="183" fill="none" stroke="white" stroke-opacity=".22" stroke-width="4" />
-      </g>
-    </g>
-    </svg>
+    <linearGradient id="deck" x1="220" y1="604" x2="804" y2="604" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#79C3FF"/>
+      <stop offset=".5" stop-color="#B7F1FF"/>
+      <stop offset="1" stop-color="#79C3FF"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#tile)"/>
+  <rect x="103" y="103" width="818" height="818" rx="182" fill="none" stroke="#AEB5FF" stroke-opacity=".45" stroke-width="6"/>
+  <g stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M221 605Q296 548 355 349C436 533 589 533 669 349Q728 548 803 605" stroke="#9AABFF" stroke-width="43"/>
+    <path d="M432 479V604M512 502V604M592 479V604" stroke="#9AABFF" stroke-width="31"/>
+    <path d="M355 331V701M669 331V701" stroke="#EBF6FF" stroke-width="62"/>
+    <path d="M220 605H804" stroke="url(#deck)" stroke-width="60"/>
+  </g>
+</svg>

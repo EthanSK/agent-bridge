@@ -125,14 +125,14 @@ enum MenuPresenter {
                 title: Copy.noDevices, detail: Copy.noDevicesDetail
             ))
         } else {
-            rows += snapshot.devices.map { deviceRow($0, stale: stale) }
+            rows += snapshot.pairedDevices.compactMap { deviceRow($0, stale: stale) }
         }
 
         if snapshot.hiddenDeviceCount > 0 {
             rows.append(StatusRow(
                 symbol: "ellipsis.circle", tone: .muted,
-                symbolLabel: Copy.moreDevices(snapshot.hiddenDeviceCount),
-                title: Copy.moreDevices(snapshot.hiddenDeviceCount), detail: nil
+                symbolLabel: Copy.moreRoutes(snapshot.hiddenDeviceCount),
+                title: Copy.moreRoutes(snapshot.hiddenDeviceCount), detail: nil
             ))
         }
         return rows
@@ -142,7 +142,8 @@ enum MenuPresenter {
     /// second, e.g. "Reachable · Local network · 24 ms". When the data isn't
     /// current, the icon goes grey and the line reads "Last known: …" so old
     /// results are never mistaken for live ones.
-    private static func deviceRow(_ device: DeviceSnapshot.Device, stale: Bool) -> StatusRow {
+    private static func deviceRow(_ group: PairedDevice, stale: Bool) -> StatusRow? {
+        guard let device = group.preferredRoute else { return nil }
         let symbol: String
         let tone: StatusRow.Tone
         let state: String
@@ -167,13 +168,21 @@ enum MenuPresenter {
         if device.reachability == .reachable, let latency = device.latencyMs {
             parts.append(Copy.latency(latency))
         }
-        let detail = parts.joined(separator: " · ")
+        let detail: String
+        if group.routes.count > 1 {
+            detail = group.routes.map { route in
+                let network = route.transport == .localNetwork ? Copy.localNetwork : route.transport == .internet ? Copy.internet : route.name
+                return "\(network): \(DashboardPresenter.reachability(route.reachability).step)"
+            }.joined(separator: " · ")
+        } else {
+            detail = parts.joined(separator: " · ")
+        }
 
         return StatusRow(
             symbol: symbol,
             tone: stale ? .muted : tone,
             symbolLabel: state,
-            title: DeviceLabels.current.displayName(for: device.name),
+            title: DeviceLabels.current.displayName(for: group.name),
             detail: stale ? Copy.lastKnown(detail) : detail
         )
     }

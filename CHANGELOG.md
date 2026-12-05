@@ -1,5 +1,11 @@
 # Changelog
 
+## agent-bridge 4.15.0 — 2026-12-05
+
+- Make dashboard sidebar clicks open the selected page reliably.
+- Show this Mac in Devices and group explicitly configured routes for the same paired device, with separate reachability and history.
+- Keep the app in the menu bar while the dashboard is open. Give Agent Bridge its own centred bridge icon in Applications.
+
 ## agent-bridge 4.14.2 — 2026-12-05
 
 - Require public-key sign-in for Bridge SSH and SFTP connections without password or keyboard-interactive fallback.

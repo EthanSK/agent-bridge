@@ -23,6 +23,13 @@ Each entry looks like:
 
 ---
 **Date:** 2026-12-05
+**Trigger:** Clicking Overview and Devices in the macOS dashboard.
+**Symptom:** Sidebar clicks left the active page unchanged on the installed app. Clicking an Overview action that called the store still opened Devices.
+**Root cause:** The sidebar relied on implicit SwiftUI list selection as its only action inside the split view. The detail switch depended on that selection being delivered.
+**Fix:** Give each sidebar row an explicit action and show the active page from the same store selection. Verify clicks in both directions in the actual window, independently of the keyboard shortcuts.
+
+---
+**Date:** 2026-12-05
 **Trigger:** Agent Bridge dashboard command history and activity coverage.
 **Symptom:** The command log showed starts without a way to associate concurrent outcomes. The current log can become nearly empty at rotation even though recent activity is still retained.
 **Root cause:** Older CLI records lacked a correlation ID, and older MCP records did not log returned exit codes. The writers rotate to `agent-bridge.log.1` on each Mac independently.
