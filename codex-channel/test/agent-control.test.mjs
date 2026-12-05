@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
-import { dispatchAgentControl, receiveControl } from "../src/agent-control.js";
+import { dispatchAgentControl, dispatchNotificationFollowup, receiveControl } from "../src/agent-control.js";
 import { CodexRpcError } from "../src/app-server-client.js";
 import { bindAlias, getBinding } from "../src/bindings.js";
 import { dispatchCodex } from "../src/codex-control.js";
@@ -101,6 +101,21 @@ test("local control directly dispatches and the receiving side never launches an
   });
   assert.equal(result.state, "unavailable");
   assert.deepEqual(binaries, ["/usr/bin/plutil"]);
+});
+
+test("only the local application intake can select the H Chat authorizer", async t => {
+  const { env } = fixture(t);
+  const input = request("desktop.submit", { threadId: THREAD, prompt: "Exact notification reply" });
+  const payload = { request: input, eventID: randomUUID(), instance: randomUUID() };
+  const result = await dispatchNotificationFollowup(payload, { env, async codex(given, options) {
+    assert.deepEqual(given, input);
+    assert.deepEqual(options.notification, { eventID: payload.eventID, instance: payload.instance, requestId: input.id });
+    return receipt(input.id, "confirmed");
+  } });
+  assert.equal(result.state, "confirmed");
+  assert.equal((await receiveControl({ adapter: "codex", sender: "pairedHost", ...payload }, {
+    env, codex: () => assert.fail("remote control may not select a notification authorizer"),
+  })).state, "invalid");
 });
 
 test("marked Hello Chat receives unchanged stdin and a lowercase receipt correlates uppercase IDs", async () => {

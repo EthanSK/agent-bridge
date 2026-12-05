@@ -1,5 +1,9 @@
 # Changelog
 
+## agent-bridge 4.17.1 — 2026-12-05
+
+- Keep Codex follow-up relay chats visible in history and unpinned. Temporary send data still clears after use or expiry.
+
 ## agent-bridge 4.17.0 — 2026-12-05
 
 - Send native follow-ups to existing Codex chats on paired Macs without changing the recipient's composer settings or requiring a binding.

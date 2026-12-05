@@ -80,6 +80,30 @@ export async function dispatchAgentControl(machine, adapter, request, {
   }
 }
 
+// Local application API. Notification authentication is performed by the
+// signed running H Chat when the exact native relay claims the send. The
+// paired receiver does not accept this envelope or choose an authorizer.
+export async function dispatchNotificationFollowup(payload, { env = process.env, codex = dispatchCodex } = {}) {
+  const { request, eventID, instance } = payload ?? {};
+  try {
+    if (!isObject(payload) || Object.keys(payload).some(key => !["request", "eventID", "instance"].includes(key))
+        || !isControlId(eventID) || !isControlId(instance)) {
+      throw new ControlError("invalid", "Expected notification event and instance UUIDs.");
+    }
+    assertValidRequest(request);
+    if (request.operation !== "desktop.submit" || !isControlId(request.arguments.threadId)
+        || Object.keys(request.arguments).some(key => !["threadId", "prompt"].includes(key))) {
+      throw new ControlError("invalid", "Expected one exact local desktop follow-up.");
+    }
+    return await codex(request, {
+      env, sender: localMachineName(localNameOptions(env)),
+      notification: { eventID: eventID.toLowerCase(), instance: instance.toLowerCase(), requestId: request.id.toLowerCase() },
+    });
+  } catch (error) {
+    return handledError(request, error);
+  }
+}
+
 export async function runControlCli(argv, stdin = process.stdin, stdout = process.stdout, stderr = process.stderr) {
   if (argv.length === 0 || (argv.length === 1 && ["--help", "-h"].includes(argv[0]))) {
     stdout.write("Usage: agent-bridge control <local|paired-machine> <codex|hchat> < request.json\n"
@@ -89,9 +113,11 @@ export async function runControlCli(argv, stdin = process.stdin, stdout = proces
   }
   try {
     const receiving = argv.length === 1 && argv[0] === "--receive";
-    if (!receiving && argv.length !== 2) throw new Error("Expected a destination machine and adapter. Run agent-bridge control --help.");
-    const input = await readControlInput(stdin, receiving ? MAX_TRANSPORT_REQUEST : MAX_CONTROL_REQUEST);
-    let result = receiving ? await receiveControl(input) : await dispatchAgentControl(argv[0], argv[1], input);
+    const notification = argv.length === 1 && argv[0] === "--notification-followup";
+    if (!receiving && !notification && argv.length !== 2) throw new Error("Expected a destination machine and adapter. Run agent-bridge control --help.");
+    const input = await readControlInput(stdin, receiving || notification ? MAX_TRANSPORT_REQUEST : MAX_CONTROL_REQUEST);
+    let result = notification ? await dispatchNotificationFollowup(input)
+      : receiving ? await receiveControl(input) : await dispatchAgentControl(argv[0], argv[1], input);
     let text = JSON.stringify(result);
     if (Buffer.byteLength(text) > MAX_CONTROL_RECEIPT) {
       result = receipt(result.id, "unavailable", null, "Control result exceeds 512 KiB. Use a smaller history or list page.");

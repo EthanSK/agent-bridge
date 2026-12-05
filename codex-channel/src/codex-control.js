@@ -26,7 +26,7 @@ const OPERATIONS = {
   create: { mutates: true, arguments: { cwd: "existing absolute directory", sandbox: "workspace-write | read-only?", title: "string?", prompt: "string?", model: "model ID?", effort: "reasoning effort?", speed: "service tier ID?" }, effect: "Creates an App Server thread record. An optional prompt queues a first turn with the selected sandbox and model settings. Desktop visibility and project assignment require separate verification." },
   "desktop.compose": { mutates: true, arguments: { cwd: "absolute path?", prompt: "string?" }, effect: "Opens a native desktop composer. The prompt is prefilled and still needs submission." },
   "desktop.submit": { mutates: true, arguments: { threadId: "UUID for an existing chat?", cwd: "explicit project path for a new chat?", title: "new chat title?", prompt: "string", model: "model ID for a new chat?", effort: "reasoning effort for a new chat?", pin: "boolean for a new chat?" }, effect: "Sends a verified native follow-up to an existing desktop chat, or submits to a new macOS Codex chat. New chats are pinned by default." },
-  "desktop.followup.status": { arguments: { requestId: "original desktop.submit request UUID" }, effect: "Checks the exact target delivery and temporary relay cleanup for a previous desktop follow-up from this sender." },
+  "desktop.followup.status": { arguments: { requestId: "original desktop.submit request UUID" }, effect: "Checks the exact target delivery for a previous desktop follow-up from this sender." },
   open: { mutates: true, arguments: { threadId: "UUID" }, effect: "Dispatches an exact chat deep link to the verified macOS app, launching it if needed." },
   rename: { mutates: true, arguments: { threadId: "UUID", title: "string" } },
   pin: { mutates: true, arguments: { threadId: "UUID", beforeThreadId: "UUID?" } },
@@ -191,10 +191,10 @@ function containsDesktopPrompt(turn, prompt) {
     && (item.content[0].text === prompt || item.content[0].text === prompt + "\n"));
 }
 
-function requestFingerprint(request, sender) {
+function requestFingerprint(request, sender, notification) {
   const sortObjects = (_key, value) => value && typeof value === "object" && !Array.isArray(value)
     ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value;
-  return createHash("sha256").update(JSON.stringify({ sender, request }, sortObjects)).digest("hex");
+  return createHash("sha256").update(JSON.stringify({ sender, request, ...(notification ? { notification } : {}) }, sortObjects)).digest("hex");
 }
 
 function readRecord(path) {
@@ -204,10 +204,10 @@ function readRecord(path) {
 
 /** Prevent concurrent and crash-replayed mutations from being dispatched twice. */
 async function withMutationRecord(ctx, operation) {
-  const { request, sender, now, env } = ctx;
+  const { request, sender, now, env, notification } = ctx;
   const dir = join(codexStateDir(env), "control-receipts");
   const base = join(dir, request.id.toLowerCase());
-  const fingerprint = requestFingerprint(request, sender);
+  const fingerprint = requestFingerprint(request, sender, notification);
   const unknown = receipt(request.id, "unknown", null, "The original request was claimed and has no final receipt. Check the destination before attempting a new mutation.");
   const prior = () => {
     const claim = readRecord(`${base}.claim`);
@@ -236,7 +236,7 @@ export async function dispatchCodex(request, {
   native = nativeCodexControl({ env, platform, now }),
   followup = sendDesktopFollowup,
   connect = options => CodexAppServerClient.spawn(options),
-  sender = "local", machine = "local",
+  sender = "local", machine = "local", notification = null,
 } = {}) {
   const args = request.arguments;
   const spec = Object.hasOwn(OPERATIONS, request.operation) ? OPERATIONS[request.operation] : null;
@@ -247,7 +247,7 @@ export async function dispatchCodex(request, {
   let client;
   let mayHaveChanged = false;
   let partial = null;
-  const ctx = { request, sender, machine, env, now };
+  const ctx = { request, sender, machine, env, now, notification };
   const exact = () => uuid(args, "threadId");
   const confirmed = result => receipt(request.id, "confirmed", result);
   const rpc = async (method, params = {}, writes = false) => {
@@ -366,7 +366,7 @@ export async function dispatchCodex(request, {
           const title = str(args, "title", { optional: true });
           if (threadId && (cwd || title)) invalid("Use cwd and title only for a new chat.");
           if (args.pin !== undefined && typeof args.pin !== "boolean") invalid("pin must be a boolean.");
-          const prompt = str(args, "prompt", { max: 4_096 });
+          const prompt = str(args, "prompt", { max: notification ? 48_000 : 4_096 });
           if (threadId) {
             // Existing follow-ups preserve the recipient's desktop settings. Older
             // callers may still send the model, effort and pin fields for this route.
