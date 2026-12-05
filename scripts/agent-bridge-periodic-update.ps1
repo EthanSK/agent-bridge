@@ -110,10 +110,11 @@ function Test-CodexRecoveryWork {
 }
 
 function Invoke-CaptureExit {
-    param([string]$Cmd, [string[]]$Args, [string]$Cwd)
+    # PowerShell owns $args, so a parameter with that name loses the command arguments.
+    param([string]$Cmd, [string[]]$CommandArguments, [string]$Cwd)
     Push-Location $Cwd
     try {
-        & $Cmd @Args 2>&1 | ForEach-Object { Add-Content -Path $LogFile -Value "  $_" -Encoding UTF8 }
+        & $Cmd @CommandArguments 2>&1 | ForEach-Object { Add-Content -Path $LogFile -Value "  $_" -Encoding UTF8 }
         return $LASTEXITCODE
     } finally {
         Pop-Location
@@ -200,7 +201,7 @@ try {
     }
 
     # ---------- Step 1: fetch -----------------------------------------------
-    $rc = Invoke-CaptureExit -Cmd 'git' -Args @('fetch', 'origin', '--prune') -Cwd $Repo
+    $rc = Invoke-CaptureExit -Cmd 'git' -CommandArguments @('fetch', 'origin', '--prune') -Cwd $Repo
     if ($rc -ne 0) {
         Write-Log "ERROR: git fetch failed (rc=$rc)"
         exit 1
@@ -231,7 +232,7 @@ try {
             Write-Log "repo has local changes; skipping auto-pull: $before -> $remote"
         } else {
             Write-Log "updating repo: $before -> $remote"
-            $rc = Invoke-CaptureExit -Cmd 'git' -Args @('pull', '--ff-only', 'origin', 'main') -Cwd $Repo
+            $rc = Invoke-CaptureExit -Cmd 'git' -CommandArguments @('pull', '--ff-only', 'origin', 'main') -Cwd $Repo
             if ($rc -ne 0) {
                 Write-Log "ERROR: git pull --ff-only failed (rc=$rc)"
                 exit 1
@@ -258,12 +259,12 @@ try {
     if ($changed -eq 1 -or -not (Test-Path $buildIndex) -or $builtHead -ne $headNow) {
         Write-Log "building mcp-server (head=$headNow)"
         $mcpDir = Join-Path $Repo 'mcp-server'
-        $rc = Invoke-CaptureExit -Cmd 'npm' -Args @('install') -Cwd $mcpDir
+        $rc = Invoke-CaptureExit -Cmd 'npm' -CommandArguments @('install') -Cwd $mcpDir
         if ($rc -ne 0) {
             Write-Log "ERROR: npm install failed (rc=$rc)"
             exit 1
         }
-        $rc = Invoke-CaptureExit -Cmd 'npm' -Args @('run', 'build') -Cwd $mcpDir
+        $rc = Invoke-CaptureExit -Cmd 'npm' -CommandArguments @('run', 'build') -Cwd $mcpDir
         if ($rc -ne 0) {
             Write-Log "ERROR: npm run build failed (rc=$rc)"
             exit 1
@@ -276,7 +277,7 @@ try {
     # ---------- Step 4: plugin-registry-rewire ------------------------------
     $abShim = Join-Path $Repo 'agent-bridge.cmd'
     if (Test-Path $abShim) {
-        $rc = Invoke-CaptureExit -Cmd $abShim -Args @('plugin-registry-rewire') -Cwd $Repo
+        $rc = Invoke-CaptureExit -Cmd $abShim -CommandArguments @('plugin-registry-rewire') -Cwd $Repo
         if ($rc -ne 0) {
             Write-Log "WARN: plugin-registry-rewire exited rc=$rc (non-fatal)"
         }
