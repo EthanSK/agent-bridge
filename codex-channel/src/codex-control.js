@@ -25,7 +25,7 @@ const OPERATIONS = {
   "settings.set": { mutates: true, arguments: { scope: "userDefaults", expectedVersion: "settings.read userVersion", model: "model ID?", effort: "reasoning effort?", speed: "service tier ID?" }, effect: "Changes the destination user's Codex App Server defaults using the version returned by settings.read. Existing desktop composer settings have their own controls." },
   create: { mutates: true, arguments: { cwd: "existing absolute directory", sandbox: "workspace-write | read-only?", title: "string?", prompt: "string?", model: "model ID?", effort: "reasoning effort?", speed: "service tier ID?" }, effect: "Creates an App Server thread record. An optional prompt queues a first turn with the selected sandbox and model settings. Desktop visibility and project assignment require separate verification." },
   "desktop.compose": { mutates: true, arguments: { cwd: "absolute path?", prompt: "string?" }, effect: "Opens a native desktop composer. The prompt is prefilled and still needs submission." },
-  "desktop.submit": { mutates: true, arguments: { threadId: "UUID for an existing chat?", cwd: "explicit project path for a new chat?", title: "new chat title?", prompt: "string", model: "model ID for a new chat?", effort: "reasoning effort for a new chat?", pin: "boolean for a new chat?" }, effect: "Sends a verified native follow-up to an existing desktop chat, or submits to a new macOS Codex chat. New chats are pinned by default." },
+  "desktop.submit": { mutates: true, arguments: { threadId: "UUID for an existing chat?", cwd: "explicit project path for a new chat?", title: "new chat title?", prompt: "string", model: "model ID for a new chat?", effort: "reasoning effort for a new chat?", pin: "boolean for a new chat?", resumeDraft: "boolean for an existing projectless new-chat draft?" }, effect: "Sends a verified native follow-up to an existing desktop chat, or submits to a new macOS Codex chat. New chats are pinned by default." },
   "desktop.followup.status": { arguments: { requestId: "original desktop.submit request UUID" }, effect: "Checks the exact target delivery for a previous desktop follow-up from this sender." },
   open: { mutates: true, arguments: { threadId: "UUID" }, effect: "Dispatches an exact chat deep link to the verified macOS app, launching it if needed." },
   rename: { mutates: true, arguments: { threadId: "UUID", title: "string" } },
@@ -366,6 +366,8 @@ export async function dispatchCodex(request, {
           const title = str(args, "title", { optional: true });
           if (threadId && (cwd || title)) invalid("Use cwd and title only for a new chat.");
           if (args.pin !== undefined && typeof args.pin !== "boolean") invalid("pin must be a boolean.");
+          if (args.resumeDraft !== undefined && typeof args.resumeDraft !== "boolean") invalid("resumeDraft must be a boolean.");
+          if (args.resumeDraft && (threadId || cwd)) invalid("resumeDraft needs the already prepared projectless new-chat composer.");
           const prompt = str(args, "prompt", { max: notification ? 48_000 : 4_096 });
           if (threadId) {
             // Existing follow-ups preserve the recipient's desktop settings. Older
@@ -388,7 +390,8 @@ export async function dispatchCodex(request, {
           const link = `codex://threads/new?${new URLSearchParams({ ...(cwd ? { path: cwd } : {}), prompt })}`;
           const pinned = args.pin !== false ? await lookupSection(rpc, section => section.name === "Pinned") : null;
           mayHaveChanged = true;
-          await native.submitDraft(request, { link, threadTitle: null, prompt, model: model.displayName, effort: effortName, effortOrder });
+          await native.submitDraft(request, { link, threadTitle: null, prompt, model: model.displayName, effort: effortName, effortOrder,
+            ...(args.resumeDraft ? { resumeDraft: true } : {}) });
           partial = { threadId: null, submitted: true, model: model.model, effort };
 
           const started = now();

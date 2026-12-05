@@ -439,7 +439,7 @@ test("an existing desktop submission forwards the exact target and text without 
   assert.equal(getBinding("legacy", { env }), null);
 });
 
-test("a new desktop chat omits the workspace unless the caller requested a project", async t => {
+test("the prepared new-chat request omits the workspace and retains exact native Send readback", async t => {
   const { env } = fixture(t);
   const prompt = "Report the browser capability.";
   let sent = false;
@@ -449,6 +449,7 @@ test("a new desktop chat omits the workspace unless the caller requested a proje
       assert.equal(link.pathname, "/new");
       assert.equal(link.searchParams.get("path"), null);
       assert.equal(link.searchParams.get("prompt"), prompt);
+      assert.equal(draft.resumeDraft, true);
       sent = true;
     },
   };
@@ -468,7 +469,8 @@ test("a new desktop chat omits the workspace unless the caller requested a proje
       assert.fail(`unexpected App Server call: ${method}`);
     },
   }) };
-  const result = await dispatchCodex(request("desktop.submit", { prompt, model: "sol", effort: "high", pin: false }), options);
+  assert.equal((await dispatchCodex(request("desktop.submit", { threadId: THREAD, prompt, resumeDraft: true }), options)).state, "invalid");
+  const result = await dispatchCodex(request("desktop.submit", { prompt, model: "sol", effort: "high", pin: false, resumeDraft: true }), options);
   assert.equal(result.state, "confirmed");
   assert.equal(result.result.threadId, THREAD);
 });
