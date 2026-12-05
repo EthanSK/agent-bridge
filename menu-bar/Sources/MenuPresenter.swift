@@ -93,7 +93,7 @@ enum MenuPresenter {
         if let localName = store.devices.value?.localName {
             return StatusRow(
                 symbol: "desktopcomputer", tone: .neutral, symbolLabel: Copy.thisMac,
-                title: localName, detail: Copy.thisMacDetail(freshness)
+                title: DeviceLabels.current.displayName(for: localName), detail: Copy.thisMacDetail(freshness)
             )
         }
         return StatusRow(
@@ -173,7 +173,7 @@ enum MenuPresenter {
             symbol: symbol,
             tone: stale ? .muted : tone,
             symbolLabel: state,
-            title: device.name,
+            title: DeviceLabels.current.displayName(for: device.name),
             detail: stale ? Copy.lastKnown(detail) : detail
         )
     }

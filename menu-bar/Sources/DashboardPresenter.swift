@@ -207,7 +207,7 @@ enum DashboardPresenter {
     /// the recorded peer case-insensitively; `search` matches device,
     /// targets, message id, Codex task and the step's wording.
     static func messageEvents(
-        _ events: [ActivityEvent], scope: MessageScope, device: String?, search: String
+        _ events: [ActivityEvent], scope: MessageScope, device: String?, search: String, labels: DeviceLabels = .current
     ) -> [ActivityEvent] {
         let deviceKey = device?.lowercased()
         let query = search.trimmingCharacters(in: .whitespaces).lowercased()
@@ -221,8 +221,8 @@ enum DashboardPresenter {
             }
             if let deviceKey, event.peer?.lowercased() != deviceKey { return false }
             if query.isEmpty { return true }
-            let haystack = [event.peer, event.target, event.replyTarget, event.messageID, event.codexAlias,
-                            presentation(event).step]
+            let haystack = [event.peer, event.peer.map(labels.displayName), event.target, event.replyTarget,
+                            event.messageID, event.codexAlias, presentation(event).step]
             return haystack.contains { $0?.lowercased().contains(query) == true }
         }
     }
@@ -336,15 +336,16 @@ enum DashboardPresenter {
         if let snapshot = devices.value {
             let lastKnown = devices.failure != nil
             for device in snapshot.devices {
+                let displayName = DeviceLabels.current.displayName(for: device.name)
                 switch device.reachability {
                 case .unreachable:
                     items.append(.init(id: "device-\(device.name)", severity: .problem,
-                                       title: D.attentionUnreachable(device.name),
+                                       title: D.attentionUnreachable(displayName),
                                        detail: lastKnown ? D.attentionLastKnown : D.attentionLiveCheck,
                                        destination: .devices, device: device.name))
                 case .error:
                     items.append(.init(id: "device-\(device.name)", severity: .warning,
-                                       title: D.attentionCouldNotCheck(device.name),
+                                       title: D.attentionCouldNotCheck(displayName),
                                        detail: lastKnown ? D.attentionLastKnown : D.attentionCouldNotCheckDetail,
                                        destination: .devices, device: device.name))
                 case .reachable, .unknown:
