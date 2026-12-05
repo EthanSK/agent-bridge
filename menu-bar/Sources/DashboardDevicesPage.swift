@@ -26,6 +26,7 @@ struct DeviceRowModel: Identifiable, Equatable {
     /// Lowercased name: the log matches names case-insensitively.
     var id: String { name.lowercased() }
     let name: String
+    var displayName: String { DeviceLabels.current.displayName(for: name) }
     /// nil when the device is only in the log (not in the current paired list).
     let live: DeviceSnapshot.Device?
     let history: DeviceHistory
@@ -49,7 +50,7 @@ struct DeviceRowModel: Identifiable, Equatable {
         for (key, deviceHistory) in history?.devices ?? [:] where !seen.contains(key) && !skipped.contains(key) {
             logOnly.append(DeviceRowModel(name: deviceHistory.displayName ?? key, live: nil, history: deviceHistory))
         }
-        logOnly.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        logOnly.sort { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
         return rows + logOnly
     }
 }
@@ -114,7 +115,7 @@ struct DevicesPage: View {
             }
             .width(min: 120, ideal: 150)
             TableColumn(DashCopy.columnDevice) { row in
-                Text(row.name)
+                Text(row.displayName)
             }
             .width(min: 120, ideal: 180)
             TableColumn(DashCopy.columnConnection) { row in
@@ -186,7 +187,7 @@ struct DevicesPage: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
-                        Text(row.name)
+                        Text(row.displayName)
                             .font(.title3.weight(.semibold))
                             .accessibilityAddTraits(.isHeader)
                         Spacer()

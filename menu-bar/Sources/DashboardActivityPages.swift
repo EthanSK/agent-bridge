@@ -51,7 +51,7 @@ struct MessagesPage: View {
             .frame(maxWidth: 340)
             .accessibilityLabel(DashCopy.show)
             if let device = store.deviceFilter {
-                DeviceFilterToken(name: device) { store.deviceFilter = nil }
+                DeviceFilterToken(name: DeviceLabels.current.displayName(for: device)) { store.deviceFilter = nil }
             }
             Spacer()
             FilterField(prompt: DashCopy.searchMessages, text: $store.messageSearch)
@@ -98,7 +98,7 @@ struct MessagesPage: View {
             }
             .width(min: 170, ideal: 230)
             TableColumn(DashCopy.columnDevice) { event in
-                Text(event.peer ?? "")
+                Text(event.peer.map(DeviceLabels.current.displayName) ?? "")
             }
             .width(min: 90, ideal: 130)
             TableColumn(DashCopy.columnTarget) { event in
@@ -146,7 +146,7 @@ struct MessageInspector: View {
                         .font(.title3.weight(.semibold))
                     Spacer()
                     if let peer = event.peer {
-                        Button(DashCopy.openDevice(peer)) { openDevice(peer) }
+                        Button(DashCopy.openDevice(DeviceLabels.current.displayName(for: peer))) { openDevice(peer) }
                     }
                 }
                 HStack(alignment: .top, spacing: 12) {
@@ -172,7 +172,7 @@ struct MessageInspector: View {
         if let direction = DashboardPresenter.direction(event) {
             FactRow(DashCopy.direction, direction)
         }
-        if let peer = event.peer { FactRow(DashCopy.columnDevice, peer) }
+        if let peer = event.peer { FactRow(DashCopy.columnDevice, DeviceLabels.current.displayName(for: peer)) }
         if let target = event.target { FactRow(DashCopy.columnTarget, target) }
         if let alias = event.codexAlias { FactRow(DashCopy.codexTask, alias) }
         if let reply = event.replyTarget { FactRow(DashCopy.repliesGoTo, reply) }
@@ -244,7 +244,7 @@ struct CommandsPage: View {
             .frame(maxWidth: 220)
             .accessibilityLabel(DashCopy.show)
             if let device = store.deviceFilter {
-                DeviceFilterToken(name: device) { store.deviceFilter = nil }
+                DeviceFilterToken(name: DeviceLabels.current.displayName(for: device)) { store.deviceFilter = nil }
             }
             Spacer()
         }
@@ -285,7 +285,7 @@ struct CommandsPage: View {
             }
             .width(min: 80, ideal: 110)
             TableColumn(DashCopy.columnDevice) { record in
-                Text(record.device ?? DashCopy.notRecorded)
+                Text(record.device.map(DeviceLabels.current.displayName) ?? DashCopy.notRecorded)
                     .foregroundStyle(record.device == nil ? .secondary : .primary)
             }
             .width(min: 90, ideal: 140)
@@ -319,7 +319,7 @@ struct CommandsPage: View {
                             .font(.title3.weight(.semibold))
                         Spacer()
                         if let device = record.device {
-                            Button(DashCopy.openDevice(device)) { store.showDevice(device) }
+                            Button(DashCopy.openDevice(DeviceLabels.current.displayName(for: device))) { store.showDevice(device) }
                         }
                     }
                     DashboardBox(title: DashCopy.commandDetails, source: .log) {
@@ -328,7 +328,8 @@ struct CommandsPage: View {
                         if let duration = record.durationMs {
                             FactRow(DashCopy.duration, DashboardFormat.duration(milliseconds: duration))
                         }
-                        FactRow(DashCopy.columnDevice, record.device ?? DashCopy.notRecorded, muted: record.device == nil)
+                        FactRow(DashCopy.columnDevice, record.device.map(DeviceLabels.current.displayName) ?? DashCopy.notRecorded,
+                                muted: record.device == nil)
                         FactRow(DashCopy.columnFrom, DashCopy.sourceName(record.source))
                         if let route = record.route { FactRow(DashCopy.path, DashCopy.routeName(route)) }
                         if let length = record.commandLength { FactRow(DashCopy.commandLength, DashCopy.characters(length)) }

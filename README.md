@@ -81,6 +81,14 @@ and open it. The app checks the existing bridge configuration. The local Codex
 inbox view requires your installed Agent Bridge CLI and Codex channel. The app
 can start at login if you enable **Open at Login** in its menu.
 
+To customise a device name in the macOS app, add it to the app's local
+preferences by its existing bridge name, then relaunch the app. This affects
+the menu and dashboard. Pairing, routing and CLI commands use the existing name.
+
+```sh
+defaults write com.ethansk.agent-bridge DeviceDisplayNames -dict-add LabMac "Lab Mac"
+```
+
 The bridge-only menu image comes from the [original Golden Gate artwork](https://github.com/EthanSK/AgentFlow/blob/7de80ecf/companions/youtube-bridge/artwork/MenuBarIcon.svg).
 The full-colour app icon uses the bridge scene from the same project's
 [Bay Day artwork](https://github.com/EthanSK/AgentFlow/blob/5257d7ff/companions/youtube-bridge/artwork/AppIcon.svg).

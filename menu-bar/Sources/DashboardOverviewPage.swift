@@ -36,7 +36,7 @@ struct OverviewPage: View {
 
     private var subtitle: String {
         if let local = store.status.devices.value?.localName {
-            return DashCopy.thisMacNamed(local) + " · " + store.liveFreshness
+            return DashCopy.thisMacNamed(DeviceLabels.current.displayName(for: local)) + " · " + store.liveFreshness
         }
         return store.liveFreshness
     }
@@ -260,7 +260,7 @@ struct OverviewPage: View {
                                 .monospacedDigit()
                                 .foregroundStyle(.secondary)
                             StatusLabel(DashboardPresenter.presentation(event))
-                            Text(event.peer ?? event.codexAlias ?? "")
+                            Text(event.peer.map(DeviceLabels.current.displayName) ?? event.codexAlias ?? "")
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                         }

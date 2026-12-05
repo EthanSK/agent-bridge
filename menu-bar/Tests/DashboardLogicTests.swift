@@ -127,6 +127,17 @@ import Foundation
         precondition(desk.map(\.messageID) == ["msg-3"])
         let searched = DashboardPresenter.messageEvents(history.events, scope: .all, device: nil, search: "MSG-2")
         precondition(searched.map(\.messageID) == ["msg-2"])
+
+        // Labels are presentation only. History still filters by the recorded bridge name.
+        let labels = DeviceLabels(["DESK": "  Desk Mac  ", "Invalid": 23, "Empty": " "])
+        precondition(labels.displayName(for: "Desk") == "Desk Mac")
+        precondition(labels.displayName(for: "Invalid") == "Invalid")
+        precondition(labels.displayName(for: "Empty") == "Empty")
+        let named = DashboardPresenter.messageEvents(history.events, scope: .all, device: "Desk",
+                                                     search: "Desk Mac", labels: labels)
+        precondition(named.map(\.messageID) == ["msg-3"])
+        precondition(named.first?.peer?.lowercased() == "desk")
+
         let failedCommands = DashboardPresenter.commands(history.commands, problemsOnly: true, device: "DESK")
         precondition(failedCommands.count == 1 && DashboardPresenter.outcome(failedCommands[0]).detail == Copy.Dashboard.exit255Hint)
 

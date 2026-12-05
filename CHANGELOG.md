@@ -1,5 +1,9 @@
 # Changelog
 
+## agent-bridge 4.14.1 — 2026-12-05
+
+- Allow local display names for devices in the macOS menu and dashboard. Existing pairing and command names still work.
+
 ## agent-bridge 4.14.0 — 2026-12-05
 
 - Open the native Agent Bridge window from Applications or from the app name and version at the top of its menu. The menu still shows a quick status summary.
