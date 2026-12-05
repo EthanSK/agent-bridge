@@ -1204,8 +1204,8 @@ update_harness_instructions() {
 
 # -- Commands -----------------------------------------------------------------
 
-# Check the installed server config without turning on SSH or asking for admin
-# access. Older OpenSSH versions may require an administrator to run sshd -T.
+# Inspect the installed configuration before the existing SSH setup steps.
+# Older OpenSSH versions may require an administrator to run sshd -T.
 show_ssh_setup_requirements() {
   local server_config="" auth=""
   if command -v sshd >/dev/null 2>&1; then
@@ -1226,16 +1226,11 @@ show_ssh_setup_requirements() {
     warn "SSH key sign-in is off. Enable PubkeyAuthentication before pairing."
   fi
   case "$auth" in
-    *password-enabled) warn "This SSH server allows password sign-in. Disable PasswordAuthentication and KbdInteractiveAuthentication before enabling or exposing SSH." ;;
+    *password-enabled) warn "This SSH server allows password sign-in. Key-only SSH is recommended." ;;
     key-only) ok "SSH server defaults allow keys and disable password sign-in." ;;
     key-disabled) ;;
-    *) warn "Could not verify SSH server settings. Have an administrator check key-only sign-in before enabling SSH." ;;
+    *) warn "Could not verify SSH server settings. Key-only SSH is recommended." ;;
   esac
-  if is_macos; then
-    dim "Enable Remote Login in System Settings > General > Sharing after checking key-only SSH."
-  else
-    dim "Configure key-only SSH before starting the OpenSSH server."
-  fi
   dim "Key-only setup: https://github.com/EthanSK/agent-bridge#key-only-ssh-setup"
 }
 
@@ -1263,9 +1258,33 @@ cmd_setup() {
   printf "${BOLD}${CYAN}  +----------------------------------------------+${RESET}\n"
   printf '\n'
 
-  # SSH is a system-wide service. Setup only provisions the pairing.
+  # Show the recommended policy before the normal service setup.
   printf "${BOLD}  1. SSH Server${RESET}\n"
   show_ssh_setup_requirements
+  if is_macos; then
+    local ssh_status
+    ssh_status="$(sudo systemsetup -getremotelogin 2>/dev/null || printf 'unknown')"
+    if printf '%s' "$ssh_status" | grep -qi 'on'; then
+      ok "SSH (Remote Login) is already enabled."
+    else
+      dim "Enabling Remote Login (may require sudo)..."
+      if sudo systemsetup -setremotelogin on 2>/dev/null; then
+        ok "Remote Login enabled."
+      else
+        warn "Could not enable Remote Login automatically."
+        warn "Enable it manually: System Settings > General > Sharing > Remote Login"
+      fi
+    fi
+  else
+    if systemctl is-active --quiet sshd 2>/dev/null || systemctl is-active --quiet ssh 2>/dev/null; then
+      ok "SSH server is running."
+    elif pgrep -x sshd >/dev/null 2>&1; then
+      ok "SSH server is running."
+    else
+      warn "SSH server does not appear to be running."
+      warn "Start it with: sudo systemctl start sshd"
+    fi
+  fi
   printf '\n'
 
   # Step 2: Generate key pair
@@ -1403,7 +1422,7 @@ cmd_setup() {
 
 cmd_setup_help() {
   printf 'Usage: agent-bridge setup [OPTIONS]\n\n'
-  printf 'Generates keys and displays a pairing screen. Configure key-only SSH before enabling the server.\n'
+  printf 'Checks SSH settings, enables Remote Login on macOS if needed, and displays a pairing screen.\n'
   printf 'Run on each machine you want to bridge.\n\n'
   printf 'Options:\n'
   printf '  -n, --name <name>   Machine name (defaults to hostname)\n'

@@ -40,7 +40,12 @@ matching whichever harness you're running). Do everything automatically — don'
 questions.
 ```
 
-**Prerequisite:** Configure [key-only SSH](#key-only-ssh-setup) on every receiving machine before enabling its SSH server.
+**Prereqs (once per machine):**
+- **macOS:** System Settings > General > Sharing > toggle **Remote Login** ON > click **(i)** > set **"Allow access for"** to **All users**. Optionally toggle **"Allow full disk access for remote users"**.
+- **Linux:** `sudo systemctl enable --now sshd`
+- **Windows 10/11:** OpenSSH Server is an optional feature, not on by default. See the [Windows setup](#windows-setup) section below for the consolidated install + firewall + admin-key script.
+
+Key-only SSH is recommended for the receiving server. See [Key-only SSH setup](#key-only-ssh-setup).
 
 Then photograph the pairing screen on one machine and send it to the Claude Code or OpenClaw session on the other. That's the pair step; the agents handle the rest. Either harness can pair with either harness — Claude Code↔OpenClaw, OpenClaw↔OpenClaw, etc.
 
@@ -733,10 +738,11 @@ mv ~/.claude/plugins/cache/agent-bridge/agent-bridge/3.7.1 \
 agent-bridge setup
 ```
 
-This checks the SSH server configuration, generates an SSH key pair, and displays
-the pairing details. Setup leaves the SSH service and system authentication
-settings under the machine administrator's control. Before enabling an SSH
-server for a fresh setup, follow [Key-only SSH setup](#key-only-ssh-setup).
+Setup checks the server's authentication settings, enables Remote Login on
+macOS when needed using the usual administrator approval, generates keys,
+and displays pairing details. If the server allows passwords, setup
+recommends [key-only SSH](#key-only-ssh-setup) and pairing can continue.
+The administrator decides how other SSH users sign in.
 
 For internet access across networks, use Tailscale (see [Internet connectivity](#internet-connectivity-tailscale) below).
 
@@ -789,10 +795,12 @@ Established 2026-04-30 after a multi-hour debug where an agent-bridge MCP child 
 
 Pairing into a Windows 10/11 machine works fine over `agent-bridge`'s standard SSH transport, but Windows ships with several non-obvious defaults that silently break the pairing flow. Hit them once, save yourself an hour next time.
 
+We recommend [key-only SSH](#key-only-ssh-setup) on the Windows server. Configure it before exposing a fresh service if you choose that policy.
+
 ### Gotchas (and the one-line fix for each)
 
 1. **OpenSSH Server isn't installed by default** (only the client is).
-   - Fix: install OpenSSH Server and configure [key-only SSH](#key-only-ssh-setup) before starting it.
+   - Fix: `Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0; Start-Service sshd; Set-Service sshd -StartupType Automatic`
 2. **The OpenSSH firewall rule only opens port 22 on the `Private` profile.** If your Wi-Fi is classified as `Public`, sshd listens but is firewalled.
    - Fix: `Set-NetConnectionProfile -InterfaceAlias "Wi-Fi" -NetworkCategory Private; Set-NetFirewallRule -Name OpenSSH-Server-In-TCP -Enabled True -Profile Private`
 3. **ICMP echo (ping) is blocked by default**, which makes diagnostics misleading.
@@ -813,9 +821,10 @@ $ErrorActionPreference = 'Stop'
 # --- 1. Pubkey from the OTHER machine's `agent-bridge setup` screen ---
 $PairingPubKey = 'ssh-ed25519 AAAA...REPLACE_ME bridge:OtherMachine'
 
-# --- 2. Install OpenSSH Server ---
+# --- 2. Install + start OpenSSH Server ---
 Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0 | Out-Null
-# Configure key-only SSH before starting the service (see Key-only SSH setup).
+Start-Service sshd
+Set-Service  sshd -StartupType Automatic
 
 # --- 3. Set Wi-Fi profile to Private + enable firewall rule on Private ---
 Get-NetConnectionProfile | Where-Object { $_.NetworkCategory -eq 'Public' } |
@@ -854,7 +863,7 @@ Write-Host "Send these (plus the pairing token from the other machine) back to t
 Write-Host "If using Tailscale, also share your tailnet IP after `tailscale up`: tailscale ip -4"
 ```
 
-After installing the pairing key and verifying the server settings in [Key-only SSH setup](#key-only-ssh-setup), start a fresh Windows service with `Start-Service sshd` and enable it at boot with `Set-Service sshd -StartupType Automatic`. Then share `user@LAN_IP:22` (or `user@TAILSCALE_IP:22`) with the agent on the other machine and let it run `agent-bridge pair --name "<windows-machine-name>" --host <ip> --port 22 --user <user> --token <token-from-other-side> --pubkey "<windows-side-pubkey>"`.
+After this completes, share `user@LAN_IP:22` (or `user@TAILSCALE_IP:22`) with the agent on the other machine and let it run `agent-bridge pair --name "<windows-machine-name>" --host <ip> --port 22 --user <user> --token <token-from-other-side> --pubkey "<windows-side-pubkey>"`.
 
 ### Running the `agent-bridge` CLI on Windows
 
@@ -1210,7 +1219,7 @@ Subsequent devices can join with `tailscale up --auth-key=$key --hostname=<name>
 
 | Command | Description |
 |---------|-------------|
-| `agent-bridge setup` | Checks SSH settings, generates keys, and displays a pairing screen. |
+| `agent-bridge setup` | Checks SSH settings, enables Remote Login on macOS if needed, and displays a pairing screen. |
 | `agent-bridge pair` | Interactive or flag-based pairing to connect to another machine. |
 | `agent-bridge config <machine>` | View or set machine config (e.g. `--internet-host`, `--internet-port`). |
 | `agent-bridge connect <machine>` | Open an interactive SSH session. |
@@ -2021,9 +2030,11 @@ See [AGENTS.md](AGENTS.md) for the "first thing an agent does when debugging" ch
 
 ### Key-only SSH setup
 
-Prepare the SSH server before you turn it on for a fresh install. On a server
-already in use, keep a working key session and local recovery access. Ask the
-administrator to review existing access before changing authentication.
+Key-only sign-in is an optional, system-wide OpenSSH policy. Agent Bridge
+uses keys even if the administrator keeps password sign-in available for
+other SSH users. To opt into key-only sign-in, review existing access with
+the administrator and keep a working key session and local recovery access.
+For a fresh server, configure the policy before exposing SSH.
 
 Set these directives in the server configuration, before any `Match` sections:
 
@@ -2423,7 +2434,7 @@ agent-bridge run MacBook-Pro "cd ~/Projects/myapp && nohup npm run dev > /tmp/de
 
 ### SSH not enabling on macOS
 
-Complete [Key-only SSH setup](#key-only-ssh-setup), then enable Remote Login in System Settings > General > Sharing for the accounts that need it.
+Enable Remote Login in System Settings > General > Sharing. [Key-only SSH](#key-only-ssh-setup) is recommended.
 
 ### Firewall blocking connections
 

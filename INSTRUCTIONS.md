@@ -5,7 +5,7 @@ agent-bridge lets running agents send messages between paired machines over SSH,
 ## Quick reference
 
 ```bash
-agent-bridge setup                              # Check SSH settings, generate keys, show pairing screen
+agent-bridge setup                              # Enable SSH, generate keys, show pairing screen
 agent-bridge pair --name "X" --host IP --port 22 --user U --token T --pubkey "ssh-ed25519 ..."
 agent-bridge list                               # List paired machines
 agent-bridge status [machine]                   # Check reachability
@@ -21,7 +21,7 @@ agent-bridge unpair <machine>                   # Remove a pairing
 
 ## Setup flow
 
-1. Run `agent-bridge setup` on each machine. First configure [key-only SSH](README.md#key-only-ssh-setup) on the receiving machine before enabling the server. Setup generates an ED25519 key pair and displays a pairing screen with connection details (IP, port, token, public key).
+1. Run `agent-bridge setup` on each machine. It enables SSH, generates an ED25519 key pair, and displays a pairing screen with connection details (IP, port, token, public key). Setup recommends [key-only SSH](README.md#key-only-ssh-setup) and leaves the server authentication policy to its administrator.
 2. Share the pairing screen with the other machine's agent (e.g., photograph it and send the photo). The agent reads the image, extracts the details, and runs the pair command.
 3. For bidirectional access, run pair on both machines with each other's details.
 
@@ -29,7 +29,7 @@ agent-bridge unpair <machine>                   # Remove a pairing
 
 Windows is a supported pairing target but doesn't ship with OpenSSH Server enabled and has several non-obvious defaults. The pairing-side `agent-bridge` CLI is unchanged — what you do differently is on the Windows host:
 
-- Install OpenSSH Server from elevated PowerShell and configure [key-only SSH](README.md#key-only-ssh-setup) before starting it.
+- Install OpenSSH Server: `Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0; Start-Service sshd; Set-Service sshd -StartupType Automatic` (elevated PowerShell).
 - Make sure the network profile is `Private` and the firewall rule is enabled on it: `Set-NetConnectionProfile -InterfaceAlias "Wi-Fi" -NetworkCategory Private; Set-NetFirewallRule -Name OpenSSH-Server-In-TCP -Enabled True -Profile Private`. With a `Public` profile, port 22 listens but is firewalled — the symptom is `Connection refused` from the LAN despite `Get-Service sshd` showing `Running`.
 - **Admin-user gotcha:** if the Windows account is in the `Administrators` group, OpenSSH ignores `C:\Users\<user>\.ssh\authorized_keys` and reads `C:\ProgramData\ssh\administrators_authorized_keys` instead. Always install the pairing pubkey there for admin users, and lock the ACL to `Administrators` + `SYSTEM` only with `icacls $path /inheritance:r /grant "Administrators:F" /grant "SYSTEM:F"`. OpenSSH refuses to read keys from a file with looser permissions and fails silently as `Permission denied (publickey)`.
 - Optional: enable ICMP echo for ping diagnostics: `Get-NetFirewallRule -Name FPS-ICMP4-ERQ-In,CoreNet-Diag-ICMP4-EchoRequest-In -ErrorAction SilentlyContinue | Set-NetFirewallRule -Enabled True -Profile Private`.

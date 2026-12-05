@@ -3,7 +3,7 @@
 ## agent-bridge 4.14.2 — 2026-12-05
 
 - Require public-key sign-in for Bridge SSH and SFTP connections without password or keyboard-interactive fallback.
-- Check SSH server settings during setup. Configure key-only SSH before enabling a receiving server.
+- Recommend key-only SSH during setup and leave server authentication policy to the administrator.
 
 ## agent-bridge 4.14.1 — 2026-12-05
 
