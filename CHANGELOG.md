@@ -1,5 +1,11 @@
 # Changelog
 
+## agent-bridge 4.13.0 — 2026-12-05
+
+- Add the optional native Agent Bridge menu for macOS 13 and later. It shows paired-device reachability, the local Codex inbox, and delivery problems.
+- Add `agent-bridge status --json` for read-only, bounded-concurrency device checks. The human-readable status command still uses the same pairing and SSH route.
+- Use the bridge-only mark in the menu bar and the matching bridge artwork for the app icon.
+
 ## agent-bridge 4.12.0
 
 - Added typed CLI and MCP controls for Codex chats and the optional Hello Chat adapter on paired Macs.

@@ -4,6 +4,7 @@
 .agent-bridge/
 .claude-bridge/
 node_modules/
+build.noindex/
 mcp-server/build/
 claude-code-channel/build/
 claude-code-channel/node_modules/

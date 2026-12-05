@@ -424,3 +424,9 @@ Each entry looks like:
 A successful upload can still be absent from the Pages action's immediate artifact listing. A retry of the old combined job then uploaded another artifact, which made the deployment fail with multiple matching artifacts. Keep upload in the build job and put deployment in a dependent job, so retrying only a failed deployment reuses the existing artifact. Re-running every job can still produce duplicates, and the default artifact expires after one day.
 
 Commit fa3fda726d391e5d4a31b610d7726f7e21445315 passed build and deployment in run45622888708. It produced one artifact, the Pages deployment referenced that commit, and the live HTML matched site/index.html byte for byte. The initial empty listing's underlying service cause remains unproven. If an empty listing recurs across jobs, investigate the artifact service instead of adding sleeps.
+
+---
+**Date:** 2026-12-05
+**Symptom:** Codex can have no queued messages in bound tasks while unbound inboxes still contain messages. A retained dead-letter count also outlives the failure that created it.
+**Guard:** The Agent Bridge menu includes unbound messages in its waiting count. Earlier failures alone do not mark current delivery as needing attention. The Swift presentation fixture covers both cases. The app uses its own packaged copy of the core read-only device probe and reads Codex status from the installed CLI, so updating the menu app does not replace or restart the live receiver.
+---
