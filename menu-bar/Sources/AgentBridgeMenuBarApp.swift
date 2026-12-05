@@ -59,6 +59,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // first opened, so launching at login costs no network probes.
     }
 
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        menuController?.openFromApplications()
+        return false
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         // Don't leave a half-finished probe behind when quitting.
         store?.cancelAll()

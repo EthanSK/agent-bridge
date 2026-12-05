@@ -76,6 +76,9 @@ and open it. The app checks the existing bridge configuration. The local Codex
 inbox view requires your installed Agent Bridge CLI and Codex channel. The app
 can start at login if you enable **Open at Login** in its menu.
 
+If the menu bar hides the icon, open the running Agent Bridge app again from
+Applications to show its menu.
+
 The bridge-only menu image comes from the [original Golden Gate artwork](https://github.com/EthanSK/AgentFlow/blob/7de80ecf/companions/youtube-bridge/artwork/MenuBarIcon.svg).
 The full-colour app icon uses the bridge scene from the same project's
 [Bay Day artwork](https://github.com/EthanSK/AgentFlow/blob/5257d7ff/companions/youtube-bridge/artwork/AppIcon.svg).

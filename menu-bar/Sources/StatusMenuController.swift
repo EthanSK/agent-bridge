@@ -56,6 +56,16 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         store.onChange = { [weak self] in self?.render() }
     }
 
+    /// Reopening the app reaches the same menu when macOS hides its status item. — GPT-6.2 Sol
+    func openFromApplications() {
+        guard tickTimer == nil else { return }
+        if let button = statusItem.button, button.window?.isVisible == true {
+            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.minY), in: button)
+        } else {
+            menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        }
+    }
+
     // MARK: Setup
 
     private func configureStatusButton() {
