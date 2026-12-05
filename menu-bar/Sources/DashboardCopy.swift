@@ -202,6 +202,7 @@ extension Copy {
         static let noDevicesDetail = "Pair Macs from Terminal: run agent-bridge setup on each Mac, then agent-bridge pair."
         static let notInPairedList = "Not paired now"
         static let notInPairedListDetail = "This device is in this Mac’s log but not in the current list of paired devices, so it isn’t checked live."
+        static let retiredRouteDetail = "This route is no longer paired. Its recorded history is still available here."
         static let selectDevice = "Select a device"
         static let selectDeviceDetail = "See its live status next to what this Mac recorded about it."
         static let showMessages = "Show Messages"

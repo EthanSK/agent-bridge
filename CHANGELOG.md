@@ -1,5 +1,9 @@
 # Changelog
 
+## agent-bridge 4.15.1 — 2026-12-05
+
+- Keep a removed route’s history under its known device without showing the route as a second device.
+
 ## agent-bridge 4.15.0 — 2026-12-05
 
 - Make dashboard sidebar clicks open the selected page reliably.
