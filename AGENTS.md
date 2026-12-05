@@ -84,7 +84,7 @@ For off-LAN access, use [Tailscale](https://tailscale.com) and point the paired 
 
 ### What setup does
 
-1. **Enables SSH** (Remote Login on macOS) if not already on
+1. **Checks SSH authentication settings.** Follow [Key-only SSH setup](README.md#key-only-ssh-setup) before enabling the server.
 2. **Generates an ED25519 key pair** at `~/.agent-bridge/keys/`
 3. **Adds the public key** to `~/.ssh/authorized_keys`
 4. **Displays a pairing screen** with all connection details
@@ -395,7 +395,7 @@ The v3 role env vars (`AGENT_BRIDGE_ROLE`, `AGENT_BRIDGE_ALLOW_NON_CHANNEL_PAREN
 ## Troubleshooting
 
 ### SSH not enabling
-On macOS, go to System Settings > General > Sharing > Remote Login and enable it manually.
+On macOS, complete [Key-only SSH setup](README.md#key-only-ssh-setup) before enabling Remote Login in System Settings > General > Sharing.
 
 ### Firewall blocking connections
 ```bash

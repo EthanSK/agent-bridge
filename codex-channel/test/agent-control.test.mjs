@@ -67,6 +67,12 @@ test("SSH uses pairing and fixed shell text, preserves the full input and classi
   assert.equal(result.id, input.id);
   assert.equal(calls.length, 1);
   assert.equal(calls[0].bin, "ssh");
+  for (const setting of [
+    "PreferredAuthentications=publickey", "PubkeyAuthentication=yes",
+    "PasswordAuthentication=no", "KbdInteractiveAuthentication=no", "ControlPath=none",
+  ]) {
+    assert.ok(calls[0].argv.includes(setting), setting);
+  }
   assert.ok(calls[0].argv.includes("ethan@100.1.2.3"));
   assert.ok(calls[0].argv.includes("2222"));
   assert.ok(!calls[0].argv.join(" ").includes("touch nope"));

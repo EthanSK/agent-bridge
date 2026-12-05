@@ -208,6 +208,14 @@ test('SSH and SFTP args prefer identityFile and force IdentitiesOnly', () => {
   assert.equal(sftpArgs[1], '/bridge/identity');
   assert.ok(sftpArgs.includes('IdentitiesOnly=yes'), sftpArgs.join(' '));
   assert.equal(sftpArgs.includes('-E'), false, 'sftp args must not reintroduce unsupported -E');
+  for (const args of [sshArgs, sftpArgs]) {
+    for (const setting of [
+      'PreferredAuthentications=publickey', 'PubkeyAuthentication=yes',
+      'PasswordAuthentication=no', 'KbdInteractiveAuthentication=no', 'ControlPath=none',
+    ]) {
+      assert.ok(args.includes(setting), setting);
+    }
+  }
 });
 
 test('Windows OpenSSH child env supplies ProgramData fallback for minimal MCP envs', async () => {

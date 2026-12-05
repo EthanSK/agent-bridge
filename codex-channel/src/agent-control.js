@@ -4,7 +4,7 @@ import { dispatchCodex } from "./codex-control.js";
 import { dispatchHelloChat } from "./native-control.js";
 import { assertValidRequest, ControlError, isControlId, isObject, MAX_CONTROL_RECEIPT, MAX_CONTROL_REQUEST, parseReceipt, readControlInput, receipt, runControlProcess } from "./control-protocol.js";
 import { configFilePath, identityFilePath, keysDirPath, machineNameFilePath } from "./paths.js";
-import { isLocalMachineName, localMachineName, resolvePairedMachine } from "./vendor/openclaw-outbound.js";
+import { isLocalMachineName, localMachineName, resolvePairedMachine, SSH_KEY_ONLY_OPTIONS } from "./vendor/openclaw-outbound.js";
 
 const REMOTE_COMMAND = 'sh -c \'export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"; command -v agent-bridge >/dev/null || exit 127; agent-bridge codex control --help </dev/null >/dev/null 2>&1 || exit 78; exec agent-bridge codex control --receive\'';
 const MAX_TRANSPORT_REQUEST = MAX_CONTROL_REQUEST + 1_024;
@@ -68,7 +68,7 @@ export async function dispatchAgentControl(machine, adapter, request, {
     // Use the same authenticated pairing/key and preferred endpoint as message
     // delivery. The remote shell only sees a constant. All request data is stdin.
     // Never retry a command that might have reached the destination.
-    const ssh = await run("ssh", ["-T", "-i", key, "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes",
+    const ssh = await run("ssh", ["-T", "-i", key, "-o", "IdentitiesOnly=yes", ...SSH_KEY_ONLY_OPTIONS, "-o", "BatchMode=yes",
       "-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=10", "-p", String(port),
       "--", `${peer.user}@${host}`, REMOTE_COMMAND], { input: JSON.stringify(payload), timeoutMs: 45_000, env });
     if (ssh.code === 127) throw new ControlError("unavailable", "The paired Mac could not find the Agent Bridge CLI.");

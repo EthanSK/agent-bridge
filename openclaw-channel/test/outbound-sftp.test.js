@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { buildSftpBatch, normalizeSftpPath, sftpParentDirs } from "../src/outbound.js";
+import { buildSftpArgs, buildSftpBatch, normalizeSftpPath, sftpParentDirs } from "../src/outbound.js";
 
 function normBatch(s) {
   return s.replace(/\r\n/g, "\n");
@@ -61,4 +61,14 @@ test("buildSftpBatch normalizes Windows local payload paths for sftp.exe batch m
     /put "C:\/Users\/ethan\/\.agent-bridge\/outbound\/reply\.json" "\.agent-bridge\/inbox\/openclaw\/default\/reply\.json\.tmp"/,
   );
   assert.doesNotMatch(batch, /C:\\\\Users/);
+});
+
+test("SFTP requires public-key authentication on a fresh connection", () => {
+  const args = buildSftpArgs({ keyPath: "/fixture/key", user: "peer", host: "192.0.2.10", port: 22 });
+  for (const setting of [
+    "PreferredAuthentications=publickey", "PubkeyAuthentication=yes",
+    "PasswordAuthentication=no", "KbdInteractiveAuthentication=no", "ControlPath=none",
+  ]) {
+    assert.ok(args.includes(setting), setting);
+  }
 });

@@ -22,6 +22,9 @@ CONFIG
 
 cat >"$TMP/bin/ssh" <<'SSH'
 #!/usr/bin/env bash
+for required in PreferredAuthentications=publickey PubkeyAuthentication=yes PasswordAuthentication=no KbdInteractiveAuthentication=no ControlPath=none; do
+  printf '%s\n' "$@" | grep -Fx "$required" >/dev/null || exit 4
+done
 cat >/dev/null
 exit 0
 SSH

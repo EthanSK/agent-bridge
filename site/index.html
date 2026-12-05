@@ -166,10 +166,8 @@
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>
             </span>
             <div>
-              <strong>Prereqs (once per machine).</strong>
-              <span class="os"><strong>macOS:</strong> System Settings &gt; General &gt; Sharing &gt; toggle <strong>Remote Login</strong> ON &gt; click <strong>(i)</strong> &gt; set <strong>&ldquo;Allow access for&rdquo;</strong> to <strong>All users</strong>. Optionally toggle <strong>&ldquo;Allow full disk access for remote users&rdquo;</strong>.</span>
-              <span class="os"><strong>Linux:</strong> <code>sudo systemctl enable --now sshd</code></span>
-              <span class="os"><strong>Windows 10/11:</strong> OpenSSH Server is an optional feature; admin users need keys at <code>C:\ProgramData\ssh\administrators_authorized_keys</code>, not the user&rsquo;s home dir. See the <a href="https://github.com/EthanSK/agent-bridge#windows-setup">Windows setup</a> section in the README for the consolidated PowerShell script.</span>
+              <strong>Prerequisite.</strong>
+              <span class="os">Configure <a href="https://github.com/EthanSK/agent-bridge#key-only-ssh-setup">key-only SSH</a> on each receiving machine before turning on its SSH server.</span>
             </div>
           </div>
 
@@ -286,7 +284,7 @@
             <div class="step-block-head">
               <span class="lbl">pairing &amp; diagnostics</span>
             </div>
-<pre><span class="t-comment"># On each machine: enable SSH, generate keys, show pairing screen</span>
+<pre><span class="t-comment"># On each machine: check SSH settings, generate keys, show pairing screen</span>
 <span class="t-prompt"></span>agent-bridge setup
 
 <span class="t-comment"># Off-LAN? Install Tailscale on each machine and use its 100.x.y.z IP as internet_host.</span>
@@ -378,7 +376,7 @@
         <ol class="steps">
           <li>
             <h3>Setup</h3>
-            <p>On each machine, run <code>agent-bridge setup</code>. It enables SSH if needed, generates an ED25519 key pair under <code>~/.agent-bridge/keys/</code>, and prints a pairing screen with the machine name, user, IPs, port, one-time token, and public key.</p>
+            <p>On each machine, run <code>agent-bridge setup</code>. It checks the SSH settings, generates an ED25519 key pair under <code>~/.agent-bridge/keys/</code>, and prints a pairing screen with the machine name, user, IPs, port, one-time token, and public key.</p>
           </li>
           <li>
             <h3>Pair</h3>
