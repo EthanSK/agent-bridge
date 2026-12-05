@@ -429,3 +429,32 @@ version parity:
 ```bash
 node --test codex-channel/test/*.test.mjs
 ```
+
+## Codex and Hello Chat control
+
+The `agent-bridge control` command and `bridge_control` MCP tool accept the same command on the local machine or a paired Mac. Call `capabilities` first on the target. Codex uses its installed App Server and macOS desktop interfaces. Hello Chat is a separate adapter on Macs where the installed app advertises control protocol 1.
+
+```sh
+node -e 'console.log(JSON.stringify({version:1,id:require("node:crypto").randomUUID(),expiresAt:Date.now()/1000+60,operation:"capabilities",arguments:{}}))' \
+  | agent-bridge control local codex
+```
+
+Pass the same JSON under `request` to MCP, with `machine: "local"` or a paired machine name and `adapter: "codex"` or `"hchat"`. `expiresAt` is a Unix timestamp in seconds, up to 120 seconds into the future. A request is at most 64 KiB. For a lost response to a mutation, keep the original ID, expiry and arguments. `accepted` confirms a queued message, `sent` confirms OS dispatch, `confirmed` reports a verified API result, and `unknown` means the original action may have taken effect.
+
+| Operation | What the receipt covers |
+| --- | --- |
+| `list`, `search`, `read`, `history`, `history.items`, `sections` | Persisted local Codex threads, archived lists, message history and real section IDs |
+| `rename`, `pin`, `unpin`, `place`, `archive`, `unarchive` | Exact UUID and App Server readback. Archive changes require the completion event and resulting active or archived list state. A loaded writer can hold up the operation after its last turn finishes. The desktop can refresh independently. |
+| `bind`, `message`, `queue` | Exact enabled alias and UUID. The channel's existing ownership protection still applies. `queue` waits for active turns. |
+| `create` | Exact App Server thread and selected model settings. An optional `prompt` opts the new thread into Bridge delivery and queues the first turn in the explicit workspace. `sandbox` is `workspace-write` by default and also supports `read-only`. Supply a prompt to set the first turn's model, effort or speed. The channel's ownership guard can delay dispatch. Desktop visibility and project assignment need separate readback. |
+| `desktop.compose`, `open` | Opens a native composer, or the exact existing local chat. A supplied composer prompt waits for submission. |
+| `desktop.submit` | Uses the native Codex editor and Send button. Verifies the requested model and reasoning, reads back the exact submitted turn, and adds a new chat to the bottom of Pinned by default. |
+| `models`, `settings.read`, `settings.set` | The App Server model catalogue and user defaults. To change defaults, supply `scope: "userDefaults"` and `expectedVersion` from the preceding `settings.read` response. The live desktop composer owns its current selections. |
+| `commands.list`, `commands.run` | Live Codex keyboard configuration. Supply both `command` and the exact `expectedKey` returned by discovery. Uses the destination's keyboard layout and sends to the verified foreground Codex process. An optional `shortcutId` can instead invoke an action in the destination's `Agent Bridge` folder in macOS Shortcuts. |
+
+The structured queue requires a receiving Codex channel with exact-thread queue support. Updating both ends makes the new control surface available across the pairing. Native operations require a logged-in macOS desktop. Configured keystrokes also require the existing Accessibility permission. Before using a command that acts on the current chat, confirm the destination desktop context.
+
+On macOS, Codex control and the queue receiver both prefer the executable bundled with ChatGPT. This keeps the model catalogue used to create the chat aligned with the runtime that runs its first turn. When the bundled executable is absent they use the installed CLI. If you set `AGENT_BRIDGE_CODEX_BIN` explicitly, use the same executable for control and the queue receiver.
+Use `desktop.submit` for work that needs the desktop's tools. Supply an exact existing `threadId`, or leave it out for a new chat with an optional `title`. Pass a `cwd` only when the user wants a specific project folder. Codex can add that folder to its projects and ask to trust it. The helper leaves that prompt in Codex. Pass the approved `prompt`, model ID and reasoning effort. The destination Mac needs an accessible desktop session. When Codex is already open, the helper requires a verifiable Codex window, an empty composer, and no active input or voice call. It stops if the foreground app changes. Keep credentials out of prompts and deep links.
+
+Keep the request ID, body and expiry until the destination confirms the exact turn. An unknown receipt can mean the native Send action already ran. Read the destination chat or retry that exact request before issuing another ID. The `desktop.compose` and `open` operations can launch a verified installed Codex app from a logged-in desktop session without posting a key.

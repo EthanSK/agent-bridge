@@ -44,7 +44,7 @@ import {
 // imports — the marketplace/cache artifact (mcp-server only) must never fail
 // to load because Codex support is absent. Handlers resolve the runtime at
 // call time and return actionable errors when it is unavailable.
-import { getCodexSupport, performCodexBind, type CodexEnsureStatus } from './codex.js';
+import { getCodexSupport, performCodexBind, runAgentControl, type CodexEnsureStatus } from './codex.js';
 import { subscribeToInboxArrival } from './watcher.js';
 import { logInfo, logError } from './logger.js';
 import { logEvent } from './log.js';
@@ -1369,6 +1369,37 @@ export function registerTools(server: McpServer): void {
       return {
         content: [{ type: 'text' as const, text: lines.join('\n') }],
       };
+    },
+  );
+
+  server.tool(
+    'bridge_control',
+    'Run a typed Codex or Hello Chat operation on this machine or a paired Mac. Start with capabilities and an empty arguments object. Each mutation needs an explicit operation and destination. Keep its exact UUID, expiry and body if a receipt is lost.',
+    {
+      machine: z.string().min(1).max(127).describe('Use local or the exact paired machine name.'),
+      adapter: z.enum(['codex', 'hchat']).describe('Codex control is independent of Hello Chat.'),
+      request: z.object({
+        version: z.literal(1),
+        id: z.string().regex(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i),
+        expiresAt: z.number().finite().describe('Unix seconds within the next 120 seconds.'),
+        operation: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$/),
+        arguments: z.record(z.unknown()),
+      }).strict(),
+    },
+    async ({ machine, adapter, request }) => {
+      let result;
+      try { result = await runAgentControl(machine, adapter, request); }
+      catch {
+        result = { version: 1, id: request.id, state: 'unknown', result: null,
+          message: 'Agent Bridge returned no confirmed receipt. Keep the original request ID, body and expiry.' };
+      }
+      let body = JSON.stringify(result);
+      if (Buffer.byteLength(body) > 524_288) {
+        result = { version: 1, id: request.id, state: 'unavailable', result: null,
+          message: 'Control result exceeds 512 KiB. Use a smaller history or list page.' };
+        body = JSON.stringify(result);
+      }
+      return { content: [{ type: 'text' as const, text: body }], structuredContent: { ...result } };
     },
   );
 

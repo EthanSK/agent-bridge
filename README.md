@@ -1247,6 +1247,7 @@ v2 adds an MCP server that enables running AI agent sessions to communicate dire
 | `bridge_status` | Check if a machine is reachable via SSH (single or all) |
 | `bridge_send_message` | Send a message to a running agent on another machine |
 | `bridge_notify` | Show a native macOS notification locally or on a paired Mac without waking an agent |
+| `bridge_control` | Discover and run [typed Codex and Hello Chat operations](codex-channel/README.md#codex-and-hello-chat-control) locally or on a paired Mac |
 | `bridge_learnings_add` | Add and replicate a fleet-wide shared-context learning |
 | `bridge_learnings_search` | Search the local replica of fleet-wide shared-context learnings |
 | `bridge_receive_messages` | Manual inspection/consumption of the local Claude Code-target inbox (not needed in normal push mode). 3.8.0+ supports long-poll: pass `wait: true` to block until a new message arrives, `timeout_seconds` (default 30, server cap 60) to bound the wait. On timeout the tool returns `{ count: 0, messages: [], timed_out: true }`. See ["Subagent receive pattern"](#subagent-receive-pattern-380) below. |
@@ -1262,7 +1263,7 @@ v2 adds an MCP server that enables running AI agent sessions to communicate dire
 
 ### Subagent usage
 
-All 13 user-facing agent-bridge MCP tools (`bridge_list_machines`, `bridge_status`, `bridge_send_message`, `bridge_notify`, `bridge_learnings_add`, `bridge_learnings_search`, `bridge_receive_messages`, `bridge_run_command`, `bridge_clear_inbox`, `bridge_inbox_stats`, `bridge_codex_bind`, `bridge_codex_unbind`, and `bridge_codex_status`) plus the diagnostic `claude_code_channel_status` tool are accessible to Claude Code subagents and OpenClaw subagents. The earlier-circulating belief "subagents can't access bridge MCP tools" is incorrect.
+The tools above, plus the diagnostic `claude_code_channel_status` tool, are accessible to Claude Code subagents and OpenClaw subagents.
 
 **For sending:** subagents call `bridge_send_message` directly. Note that subagents in Claude Code load tools as DEFERRED SCHEMAS — they must run `ToolSearch select:mcp__plugin_agent-bridge_agent-bridge__bridge_send_message` (or the broader bridge selection) before invoking, otherwise they'll hit `InputValidationError`. This is just a one-line schema-fetch, not a real limitation.
 

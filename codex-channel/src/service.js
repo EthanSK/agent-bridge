@@ -417,6 +417,7 @@ export function acquireLease(env = process.env, { mutexTimeoutMs = LEASE_MUTEX_T
       pid: process.pid,
       token: randomUUID(),
       version: CHANNEL_VERSION,
+      exactThreadQueue: 1,
       execPath: process.execPath,
       startedAt: Date.now(),
       updatedAt: Date.now(),

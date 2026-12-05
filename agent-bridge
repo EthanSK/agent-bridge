@@ -9,7 +9,7 @@ set -euo pipefail
 
 INVOKED_AS="$(basename "$0")"
 
-VERSION="4.10.3"
+VERSION="4.12.0"
 
 # -- Colours (ANSI) ----------------------------------------------------------
 RED='\033[0;31m'
@@ -3393,6 +3393,7 @@ cmd_help() {
   printf '  chime ...          Fleet-aware completion chimes and hook helpers\n'
   printf '  fleet <command>    The Fleet: shared workers, jobs and reservations\n'
   printf '  codex <sub>        First-class Codex: bind tasks to codex/<alias> targets, push delivery, doctor (bind|list|status|send|service|...)\n'
+  printf '  control <machine> <adapter>   Send a typed Codex or Hello Chat control request as JSON on stdin\n'
   printf '  notify <machine>   Pop a native macOS notification on a Mac (local or remote); --local renders here\n'
   printf '  learnings <sub>    SHARED CONTEXT: fleet-wide learnings store (add|search|list|show|sync|remove|ingest)\n'
   printf '  plugin-registry-rewire  Self-heal stale plugin-registry entries (Claude Code + OpenClaw)\n'
@@ -3448,6 +3449,7 @@ main() {
     config)   cmd_config "$@" ;;
     chime)    cmd_chime "$@" ;;
     codex)    cmd_codex "$@" ;;
+    control)  cmd_codex control "$@" ;;
     notify)   cmd_notify "$@" ;;
     learnings) cmd_learnings "$@" ;;
     plugin-registry-rewire) cmd_plugin_registry_rewire "$@" ;;

@@ -62,7 +62,7 @@ export function isValidTargetPath(target) {
  *
  * @returns {{ message: object }|{ error: string, quarantine: true }}
  */
-export function validateInboundForAlias(raw, alias) {
+export function validateInboundForAlias(raw, alias, threadId, boundBy) {
   const message = parseBridgeMessage(raw);
   if (!message) return { error: "invalid BridgeMessage envelope", quarantine: true };
   if (!isSafeMessageId(message.id)) {
@@ -74,6 +74,26 @@ export function validateInboundForAlias(raw, alias) {
       error: `target mismatch: expected ${JSON.stringify(expected)}, got ${JSON.stringify(message.target ?? null)}`,
       quarantine: true,
     };
+  }
+  // Controller messages carry the recipient identity as well as its alias.
+  // Recheck when scanning and recovering staged data so an alias rebind never
+  // redirects an already accepted request into another chat.
+  if (message.expectedThreadId !== undefined && message.expectedThreadId !== threadId) {
+    return { error: "exact thread binding changed since this message was queued", quarantine: true };
+  }
+  if (message.queueOnly !== undefined && (typeof message.queueOnly !== "boolean" || !threadId || message.expectedThreadId !== threadId)) {
+    return { error: "invalid exact-thread queue policy", quarantine: true };
+  }
+  if (message.creationSettings !== undefined) {
+    const settings = message.creationSettings;
+    const expectedCreationAlias = `control-${message.id.slice(4)}`;
+    if (boundBy !== "control/create" || alias !== expectedCreationAlias || !message.id.startsWith("msg-")
+        || message.expectedThreadId !== threadId || message.queueOnly !== true || !settings || Array.isArray(settings)
+        || typeof settings !== "object" || typeof settings.model !== "string"
+        || Object.entries(settings).some(([key, value]) => !["model", "effort", "serviceTier"].includes(key)
+          || typeof value !== "string" || !value.trim() || value.length > 256)) {
+      return { error: "invalid settings on the initial exact-thread creation message", quarantine: true };
+    }
   }
   if (typeof message.content !== "string") {
     return { error: "content must be a string", quarantine: true };

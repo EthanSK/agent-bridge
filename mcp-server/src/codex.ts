@@ -218,6 +218,35 @@ export function codexServiceScriptCandidates(env: NodeJS.ProcessEnv = process.en
   return codexRuntimeCandidates(env).map((dir) => join(dir, 'service.mjs'));
 }
 
+interface AgentControlRequest {
+  version: 1;
+  id: string;
+  expiresAt: number;
+  operation: string;
+  arguments: Record<string, unknown>;
+}
+
+interface AgentControlReceipt {
+  version: 1;
+  id: string;
+  state: string;
+  result: unknown;
+  message?: string;
+}
+
+export async function runAgentControl(machine: string, adapter: 'codex' | 'hchat', request: AgentControlRequest): Promise<AgentControlReceipt> {
+  for (const dir of codexRuntimeCandidates()) {
+    const path = join(dir, 'src', 'agent-control.js');
+    if (!existsSync(path)) continue;
+    const runtime = await import(pathToFileURL(path).href) as {
+      dispatchAgentControl: (machine: string, adapter: 'codex' | 'hchat', request: AgentControlRequest) => Promise<AgentControlReceipt>;
+    };
+    return runtime.dispatchAgentControl(machine, adapter, request);
+  }
+  return { version: 1, id: request.id, state: 'unavailable', result: null,
+    message: 'Agent Bridge control runtime is unavailable on this machine. Use a Bridge install that includes codex-channel control.' };
+}
+
 /**
  * Resolve + dynamically import the codex-channel runtime. Cached after the
  * first success. Throws an actionable Error when unavailable — handlers

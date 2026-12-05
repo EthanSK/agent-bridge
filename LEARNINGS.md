@@ -21,6 +21,15 @@ Each entry looks like:
 
 ## Entries
 
+---
+**Date:** 2026-12-05
+**Trigger:** Adding native desktop Send to the typed Codex control route.
+**Symptom:** The native app accepted and displayed a deep-linked draft while a separate headless turn lacked desktop tools. One path-bearing test opened the desktop app's trust prompt before any turn existed.
+**Root cause:** A link opens a composer. It does not submit a prompt. An explicit directory is a project request, and the desktop may require trust for it. The same macOS window can also contain multiple editors if a side pane is open.
+**Fix:** Keep ordinary new chats projectless. Check the verified desktop window and exact draft before changing its model or using Send. Treat the matching persisted user input and turn ID as the submission receipt. A focused unrelated draft blocks the operation.
+**Guard:** Cold-link, exact-request replay and projectless URL tests cover the observable contract. Verify the real desktop tool call and ordered section position separately from launching a link. Leave workspace trust for the user to approve in the desktop app.
+---
+
 (newest first)
 
 ---

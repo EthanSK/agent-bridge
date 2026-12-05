@@ -477,6 +477,11 @@ switch (verb) {
   case "status": cmdStatus(rest); break;
   case "doctor": cmdDoctor(rest); break;
   case "send": await cmdSend(rest); break;
+  case "control": {
+    const { runControlCli } = await import("../src/agent-control.js");
+    process.exitCode = await runControlCli(rest);
+    break;
+  }
   case "service": await cmdService(rest); break;
   case "help":
   case "--help":
