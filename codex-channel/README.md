@@ -463,3 +463,15 @@ A `confirmed` follow-up includes the exact recipient and turn IDs. `delivery: "e
 For a new chat, omit `threadId` and pass the approved `prompt`, model ID and reasoning effort. Add `title` optionally and `pin: false` to leave it unpinned. Supply `cwd` only for an explicit project. Codex can ask you to trust that directory. New-chat submission requires a verifiable composer and protects user input and active Voice calls. Keep credentials out of prompts and deep links.
 
 The `desktop.compose` and `open` operations can launch a verified installed Codex app from a logged-in desktop session without posting a key.
+
+### Local notification replies
+
+H Chat uses the local-only `agent-bridge control --notification-followup` protocol. It reads
+one JSON envelope on stdin containing the ordinary `desktop.submit` request for an exact
+existing thread, plus H Chat's `eventID` and `instance` UUIDs. No paired receiver exposes this
+mode. The desktop relay calls the running signed H Chat app's
+`notificationReply.authorizeBridgeSend` operation when it claims the send. H Chat validates
+its own live notification and the exact reply. The bridge checks that the grant names the same
+request, relay, recipient and exact payload and remains fresh. A missing or incompatible app
+cannot authorize the send. The reply and the standalone Bridge follow-up use the same relay
+implementation and retention policy.

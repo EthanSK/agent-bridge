@@ -4,7 +4,7 @@ import { appendFileSync, existsSync, mkdtempSync, rmSync, statSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { expirePendingPayload, observedDelivery, relayModel, runLocalRelayCommand } from "../src/desktop-followup.js";
+import { authorizeNotificationRelay, expirePendingPayload, observedDelivery, relayModel, runLocalRelayCommand, waitForNotificationGrant } from "../src/desktop-followup.js";
 
 const digest = value => createHash("sha256").update(value).digest("hex");
 const recordLine = (type, payload, at) => JSON.stringify({ type, payload, timestamp: new Date(at).toISOString() }) + "\n";
@@ -47,11 +47,36 @@ test("the exact active Sol broker can review, then claim the exact payload once"
   const sameRelay = { CODEX_THREAD_ID: record.relayId };
   assert.throws(() => runLocalRelayCommand(base, token, "claim", { CODEX_THREAD_ID: record.threadId }, () => at), /exact Agent Bridge relay/);
   assert.throws(() => runLocalRelayCommand(base, token, "claim", sameRelay, () => record.deadline), /no longer active/);
-  assert.deepEqual(runLocalRelayCommand(base, token, "review", sameRelay, () => at), { threadId: record.threadId, prompt });
+  assert.deepEqual(runLocalRelayCommand(base, token, "review", sameRelay, () => at), { threadId: record.threadId, prompt, deadline: record.deadline });
   assert.equal(runLocalRelayCommand(base, token, "claim", sameRelay, () => at).prompt, prompt);
   assert.throws(() => runLocalRelayCommand(base, token, "claim", sameRelay, () => at));
   assert.equal(runLocalRelayCommand(base, token, "accepted", sameRelay, () => at), null);
   assert.throws(() => runLocalRelayCommand(base, token, "accepted", sameRelay, () => at));
+});
+
+test("a notification claim requires a live, exact H Chat grant", { skip: process.platform === "win32" }, async t => {
+  const f = fixture(t);
+  const notification = { eventID: randomUUID(), instance: randomUUID(), requestId: randomUUID() };
+  const record = { ...f.record, notification };
+  writeFileSync(f.base + ".json", JSON.stringify(record));
+  const claimed = runLocalRelayCommand(f.base, f.token, "claim", { CODEX_THREAD_ID: f.record.relayId }, () => at);
+  const grant = {
+    eventID: notification.eventID, instance: notification.instance, bridgeRequestID: notification.requestId,
+    relayThreadID: f.record.relayId, threadID: f.record.threadId, message: f.prompt, sendBeforeWall: f.record.deadline / 1000,
+  };
+  await authorizeNotificationRelay(f.base, record, "claim", async request => {
+    assert.equal(request.operation, "notificationReply.authorizeBridgeSend");
+    assert.deepEqual(request.arguments, { eventID: grant.eventID, instance: grant.instance,
+      bridgeRequestID: grant.bridgeRequestID, relayThreadID: grant.relayThreadID, stage: "claim" });
+    return { state: "confirmed", result: grant };
+  }, () => at);
+  assert.equal((await waitForNotificationGrant(f.base, claimed, "claim", () => at)).prompt, f.prompt);
+  assert.equal(existsSync(f.base + ".claim-grant"), false);
+  await authorizeNotificationRelay(f.base, record, "claim", async () => ({
+    state: "confirmed", result: { ...grant, message: "another reply" },
+  }), () => at);
+  await assert.rejects(waitForNotificationGrant(f.base, claimed, "claim", () => at), /No live authorization/);
+  assert.equal(existsSync(f.base + ".denied"), true);
 });
 
 test("the relay will not claim after another user input appears", { skip: process.platform === "win32" }, t => {
