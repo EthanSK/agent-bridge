@@ -8,9 +8,8 @@
 //  arrow-key navigation, VoiceOver, light/dark appearance, Escape to close
 //  and automatic scrolling for long lists from macOS itself, and opening it
 //  doesn't pull keyboard focus away from the app the user is working in.
-//  Status rows are disabled items with attributed titles (the same pattern
-//  as the Time Machine and Bluetooth menus): attributed titles keep full
-//  contrast, and only real actions are clickable.
+//  Status rows are non-interactive. They draw their own labels and symbols
+//  because AppKit dims and can remove the artwork from a disabled title.
 //
 //  Lifecycle:
 //    menuWillOpen → read login-item/logs state, ask the store to refresh,
@@ -232,33 +231,51 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         }
     }
 
-    /// Writes a `StatusRow` into a disabled menu item.
-    ///
-    /// The title is two lines in one attributed string: the name in the
-    /// regular menu font, the detail in the small font and secondary colour.
-    /// VoiceOver reads the whole string, so name and state are announced
-    /// together. The plain `title` is set first because setting it afterwards
-    /// would replace the attributed one.
+    /// Keep status rows read-only without drawing them as disabled text. — GPT-6.2 Sol
     private func apply(_ row: StatusRow, to item: NSMenuItem) {
         if let current = item.representedObject as? StatusRow, current == row { return }
         item.representedObject = row
         item.isEnabled = false
+        item.title = [row.title, row.detail].compactMap { $0 }.joined(separator: ", ")
 
-        let plain = [row.title, row.detail].compactMap { $0 }.joined(separator: ", ")
-        item.title = plain
+        let width: CGFloat = 320
+        let textX: CGFloat = 36
+        let textWidth = width - textX - 14
+        let padding: CGFloat = 5
+        let titleHeight: CGFloat = 17
+        var detailHeight: CGFloat = 0
+        let view = NSView()
 
-        let text = NSMutableAttributedString(string: row.title, attributes: [
-            .font: NSFont.menuFont(ofSize: 0),
-            .foregroundColor: NSColor.labelColor,
-        ])
         if let detail = row.detail {
-            text.append(NSAttributedString(string: "\n" + detail, attributes: [
-                .font: NSFont.menuFont(ofSize: NSFont.smallSystemFontSize),
-                .foregroundColor: NSColor.secondaryLabelColor,
-            ]))
+            let label = NSTextField(wrappingLabelWithString: detail)
+            label.font = .menuFont(ofSize: NSFont.smallSystemFontSize)
+            label.textColor = .secondaryLabelColor
+            label.maximumNumberOfLines = 2
+            label.preferredMaxLayoutWidth = textWidth
+            detailHeight = min(30, ceil(label.intrinsicContentSize.height))
+            label.frame = NSRect(x: textX, y: padding, width: textWidth, height: detailHeight)
+            view.addSubview(label)
         }
-        item.attributedTitle = text
-        item.image = Self.symbolImage(row)
+
+        let titleY = padding + detailHeight
+        let title = NSTextField(labelWithString: row.title)
+        title.font = .menuFont(ofSize: 0)
+        title.textColor = .labelColor
+        title.lineBreakMode = .byTruncatingTail
+        title.frame = NSRect(x: textX, y: titleY, width: textWidth, height: titleHeight)
+        view.addSubview(title)
+
+        if let symbol = Self.symbolImage(row) {
+            let image = NSImageView(image: symbol)
+            image.frame = NSRect(x: 14, y: titleY, width: 16, height: titleHeight)
+            view.addSubview(image)
+        }
+
+        view.frame = NSRect(x: 0, y: 0, width: width, height: titleY + titleHeight + padding)
+        view.setAccessibilityElement(true)
+        view.setAccessibilityRole(.staticText)
+        view.setAccessibilityLabel(item.title)
+        item.view = view
     }
 
     /// Coloured SF Symbol for a row. Not a template image, so the menu keeps
