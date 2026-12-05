@@ -141,6 +141,36 @@ import Foundation
         let partialRows = DeviceRowModel.rows(snapshot: partialSnapshot, history: history, groups: ["Desk": ["Old-Mac"]])
         precondition(partialRows.last?.name == "Old-Mac", "a capped snapshot cannot establish that a route retired")
 
+        // MARK: Status menu navigation
+        let status = StatusStore()
+        let dashboard = DashboardStore(status: status)
+        let local = MenuPresenter.headerRow(store: status, now: now)
+        let peers = MenuPresenter.deviceRows(devices, now: now)
+        precondition(local.destination == .device("local"))
+        precondition(peers.map(\.destination) == [.device("Mac-mini"), .device("Studio"), .device("Desk")])
+        let failedProbe = StatusStore.Probe<DeviceSnapshot>(value: snapshot, valueAt: now, failure: .notFound)
+        precondition(MenuPresenter.deviceRows(failedProbe, now: now).first?.destination == .devices)
+        let noDevices = StatusStore.Probe<DeviceSnapshot>()
+        precondition(MenuPresenter.deviceRows(noDevices, now: now).first?.destination == .devices)
+        dashboard.showStatusDestination(peers[0].destination)
+        precondition(dashboard.selection == .devices && dashboard.selectedDevice == "Mac-mini")
+        dashboard.showStatusDestination(local.destination)
+        precondition(dashboard.selection == .devices && dashboard.selectedDevice == "local")
+        dashboard.showStatusDestination(.devices)
+        precondition(dashboard.selection == .devices && dashboard.selectedDevice == nil)
+        let codexRows = MenuPresenter.codexRows(codex, now: now)
+        precondition(codexRows.map(\.destination) == [.codex(.inbox), .codex(.delivery), .codex(.receiver)])
+        for row in codexRows {
+            dashboard.showStatusDestination(row.destination)
+            guard case .codex(let section) = row.destination else { preconditionFailure("Expected Codex section") }
+            precondition(dashboard.selection == .codex && dashboard.codexFocus?.section == section)
+        }
+        let lastFocus = dashboard.codexFocus
+        dashboard.showStatusDestination(codexRows.last!.destination)
+        precondition(dashboard.codexFocus != lastFocus, "reopening the same section requests fresh scrolling")
+        dashboard.show(.codex)
+        precondition(dashboard.codexFocus == nil, "ordinary sidebar navigation clears the menu focus")
+
         // MARK: Filters
         let sent = DashboardPresenter.messageEvents(history.events, scope: .sent, device: nil, search: "")
         precondition(sent.count == 3 && sent.allSatisfy { $0.kind.category == .outbound })

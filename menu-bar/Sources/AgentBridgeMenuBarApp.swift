@@ -70,8 +70,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.store = store
         let dashboard = DashboardWindowController(store: DashboardStore(status: store))
         self.dashboard = dashboard
-        menuController = StatusMenuController(store: store) { [weak dashboard] in
-            dashboard?.show()
+        menuController = StatusMenuController(store: store) { [weak dashboard] destination in
+            dashboard?.showFromStatusMenu(destination)
         }
         // The dashboard forwards its focused window's keyboard shortcuts.
         NSApp.mainMenu = dashboard.makeMainMenu()

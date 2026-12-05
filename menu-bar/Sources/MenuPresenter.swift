@@ -36,7 +36,17 @@
 
 import Foundation
 
-/// One informational row: an SF Symbol, a title and an optional second line.
+enum StatusDestination: Equatable {
+    case devices
+    case device(String)
+    case codex(CodexInboxSection)
+}
+
+enum CodexInboxSection: Hashable {
+    case receiver, inbox, delivery
+}
+
+/// One menu status link: an SF Symbol, a title and an optional second line.
 struct StatusRow: Equatable {
     /// Colour role for the symbol. Text always uses system label colours.
     enum Tone: Equatable {
@@ -53,6 +63,7 @@ struct StatusRow: Equatable {
     var symbolLabel: String
     var title: String
     var detail: String?
+    let destination: StatusDestination
 }
 
 @MainActor
@@ -93,12 +104,13 @@ enum MenuPresenter {
         if let localName = store.devices.value?.localName {
             return StatusRow(
                 symbol: "desktopcomputer", tone: .neutral, symbolLabel: Copy.thisMac,
-                title: DeviceLabels.current.displayName(for: localName), detail: Copy.thisMacDetail(freshness)
+                title: DeviceLabels.current.displayName(for: localName), detail: Copy.thisMacDetail(freshness),
+                destination: .device("local")
             )
         }
         return StatusRow(
             symbol: "desktopcomputer", tone: .neutral, symbolLabel: Copy.thisMac,
-            title: Copy.thisMac, detail: freshness
+            title: Copy.thisMac, detail: freshness, destination: .device("local")
         )
     }
 
@@ -109,20 +121,20 @@ enum MenuPresenter {
             return [placeholderRow(
                 probe: probe,
                 checkingTitle: Copy.checkingDevices,
-                unavailableTitle: Copy.devicesUnavailable
+                unavailableTitle: Copy.devicesUnavailable, destination: .devices
             )]
         }
 
         var rows: [StatusRow] = []
         let stale = isStale(probe, now: now)
-        if let problem = refreshProblemRow(probe, now: now) {
+        if let problem = refreshProblemRow(probe, now: now, destination: .devices) {
             rows.append(problem)
         }
 
         if snapshot.devices.isEmpty {
             rows.append(StatusRow(
                 symbol: "questionmark.circle", tone: .muted, symbolLabel: Copy.noDevices,
-                title: Copy.noDevices, detail: Copy.noDevicesDetail
+                title: Copy.noDevices, detail: Copy.noDevicesDetail, destination: .devices
             ))
         } else {
             rows += snapshot.pairedDevices.compactMap { deviceRow($0, stale: stale) }
@@ -132,7 +144,7 @@ enum MenuPresenter {
             rows.append(StatusRow(
                 symbol: "ellipsis.circle", tone: .muted,
                 symbolLabel: Copy.moreRoutes(snapshot.hiddenDeviceCount),
-                title: Copy.moreRoutes(snapshot.hiddenDeviceCount), detail: nil
+                title: Copy.moreRoutes(snapshot.hiddenDeviceCount), detail: nil, destination: .devices
             ))
         }
         return rows
@@ -183,7 +195,8 @@ enum MenuPresenter {
             tone: stale ? .muted : tone,
             symbolLabel: state,
             title: DeviceLabels.current.displayName(for: group.name),
-            detail: stale ? Copy.lastKnown(detail) : detail
+            detail: stale ? Copy.lastKnown(detail) : detail,
+            destination: .device(device.name)
         )
     }
 
@@ -194,13 +207,13 @@ enum MenuPresenter {
             return [placeholderRow(
                 probe: probe,
                 checkingTitle: Copy.checkingCodex,
-                unavailableTitle: Copy.codexUnavailable
+                unavailableTitle: Copy.codexUnavailable, destination: .codex(.inbox)
             )]
         }
 
         var rows: [StatusRow] = []
         let stale = isStale(probe, now: now)
-        if let problem = refreshProblemRow(probe, now: now) {
+        if let problem = refreshProblemRow(probe, now: now, destination: .codex(.inbox)) {
             rows.append(problem)
         }
 
@@ -222,10 +235,20 @@ enum MenuPresenter {
             tone: stale ? .muted : .neutral,
             symbolLabel: inboxTitle,
             title: inboxTitle,
-            detail: taskParts.joined(separator: " · ")
+            detail: taskParts.joined(separator: " · "), destination: .codex(.inbox)
         ))
 
-        // 2. Delivery problems, broken down by kind.
+        rows.append(codexDeliveryRow(summary, stale: stale))
+        rows.append(codexReceiverRow(summary, stale: stale))
+        return rows
+    }
+
+    /// Shared with the delivery section so its menu link lands on the same information.
+    static func codexDeliveryRow(_ probe: StatusStore.Probe<CodexSummary>, now: Date) -> StatusRow? {
+        probe.value.map { codexDeliveryRow($0, stale: isStale(probe, now: now)) }
+    }
+
+    private static func codexDeliveryRow(_ summary: CodexSummary, stale: Bool) -> StatusRow {
         if summary.hasDeliveryProblems || summary.deadLetters > 0 {
             var problems: [String] = []
             if summary.waitingForUnconnectedTasks > 0 {
@@ -235,53 +258,56 @@ enum MenuPresenter {
             if summary.tasksRetrying > 0 { problems.append(Copy.tasksRetrying(summary.tasksRetrying)) }
             if summary.deadLetters > 0 { problems.append(Copy.undeliverable(summary.deadLetters)) }
             let title = summary.hasDeliveryProblems ? Copy.deliveryNeedsAttention : Copy.previousDeliveryFailures
-            rows.append(StatusRow(
+            return StatusRow(
                 symbol: summary.hasDeliveryProblems ? "exclamationmark.triangle.fill" : "clock.arrow.circlepath",
                 tone: !stale && summary.hasDeliveryProblems ? .warning : .muted,
                 symbolLabel: title,
                 title: title,
-                detail: problems.joined(separator: " · ")
-            ))
-        } else {
-            rows.append(StatusRow(
-                symbol: "checkmark.circle.fill",
-                tone: stale ? .muted : .good,
-                symbolLabel: Copy.noDeliveryProblems,
-                title: Copy.noDeliveryProblems,
-                detail: nil
-            ))
+                detail: problems.joined(separator: " · "), destination: .codex(.delivery)
+            )
         }
+        return StatusRow(
+            symbol: "checkmark.circle.fill",
+            tone: stale ? .muted : .good,
+            symbolLabel: Copy.noDeliveryProblems,
+            title: Copy.noDeliveryProblems,
+            detail: nil, destination: .codex(.delivery)
+        )
+    }
 
-        // 3. Push service. "Not running" is only a problem when an enabled
+    static func codexReceiverRow(_ probe: StatusStore.Probe<CodexSummary>, now: Date) -> StatusRow? {
+        probe.value.map { codexReceiverRow($0, stale: isStale(probe, now: now)) }
+    }
+
+    private static func codexReceiverRow(_ summary: CodexSummary, stale: Bool) -> StatusRow {
+        // Push service. "Not running" is only a problem when an enabled
         //    task is waiting on it (same rule as `codex doctor`).
         var serviceRow: StatusRow
         switch summary.service {
         case .running:
             serviceRow = StatusRow(
                 symbol: "checkmark.circle.fill", tone: .good, symbolLabel: Copy.serviceRunning,
-                title: Copy.serviceRunning, detail: nil
+                title: Copy.serviceRunning, detail: nil, destination: .codex(.receiver)
             )
         case .blocked:
             serviceRow = StatusRow(
                 symbol: "exclamationmark.triangle.fill", tone: .warning,
                 symbolLabel: Copy.serviceNeedsAttention,
-                title: Copy.serviceNeedsAttention, detail: Copy.serviceDoctorHint
+                title: Copy.serviceNeedsAttention, detail: Copy.serviceDoctorHint, destination: .codex(.receiver)
             )
         case .notRunning where summary.enabledTasks > 0:
             serviceRow = StatusRow(
                 symbol: "xmark.circle.fill", tone: .bad, symbolLabel: Copy.serviceNotRunning,
-                title: Copy.serviceNotRunning, detail: Copy.serviceMessagesWait
+                title: Copy.serviceNotRunning, detail: Copy.serviceMessagesWait, destination: .codex(.receiver)
             )
         case .notRunning:
             serviceRow = StatusRow(
                 symbol: "minus.circle", tone: .muted, symbolLabel: Copy.serviceNotRunning,
-                title: Copy.serviceNotRunning, detail: Copy.serviceNotNeeded
+                title: Copy.serviceNotRunning, detail: Copy.serviceNotNeeded, destination: .codex(.receiver)
             )
         }
         if stale { serviceRow.tone = .muted }
-        rows.append(serviceRow)
-
-        return rows
+        return serviceRow
     }
 
     // MARK: Shared pieces
@@ -299,12 +325,12 @@ enum MenuPresenter {
     /// "Couldn't refresh — Showing results from 3 minutes ago. The check took too long."
     /// This is what keeps "the check failed" visibly different from
     /// "the device is offline".
-    private static func refreshProblemRow<Value>(_ probe: StatusStore.Probe<Value>, now: Date) -> StatusRow? {
+    private static func refreshProblemRow<Value>(_ probe: StatusStore.Probe<Value>, now: Date, destination: StatusDestination) -> StatusRow? {
         guard let failure = probe.failure, let capturedAt = probe.valueAt else { return nil }
         return StatusRow(
             symbol: "exclamationmark.triangle.fill", tone: .warning, symbolLabel: Copy.couldNotRefresh,
             title: Copy.couldNotRefresh,
-            detail: Copy.showingResultsFrom(relative(capturedAt, now: now), reason: Copy.failureReason(failure))
+            detail: Copy.showingResultsFrom(relative(capturedAt, now: now), reason: Copy.failureReason(failure)), destination: destination
         )
     }
 
@@ -313,23 +339,24 @@ enum MenuPresenter {
     private static func placeholderRow<Value>(
         probe: StatusStore.Probe<Value>,
         checkingTitle: String,
-        unavailableTitle: String
+        unavailableTitle: String,
+        destination: StatusDestination
     ) -> StatusRow {
         if probe.inFlight {
             return StatusRow(
                 symbol: "ellipsis.circle", tone: .muted, symbolLabel: checkingTitle,
-                title: checkingTitle, detail: nil
+                title: checkingTitle, detail: nil, destination: destination
             )
         }
         if let failure = probe.failure {
             return StatusRow(
                 symbol: "exclamationmark.triangle.fill", tone: .warning, symbolLabel: unavailableTitle,
-                title: unavailableTitle, detail: Copy.failureReason(failure)
+                title: unavailableTitle, detail: Copy.failureReason(failure), destination: destination
             )
         }
         return StatusRow(
             symbol: "questionmark.circle", tone: .muted, symbolLabel: Copy.notCheckedYet,
-            title: Copy.notCheckedYet, detail: nil
+            title: Copy.notCheckedYet, detail: nil, destination: destination
         )
     }
 }

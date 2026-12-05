@@ -64,7 +64,8 @@ agent-bridge is designed for people to use, but first-time setup still depends o
 The menu bar gives you a quick look at paired devices and the local Codex inbox.
 Click the **Agent Bridge** name and version at the top of the menu, or open
 **Agent Bridge** from Applications, to see device details, delivery and command
-history, inbox status and diagnostics in a window.
+history, inbox status and diagnostics in a window. Click a device or inbox
+summary in the menu to open that part of the dashboard directly.
 
 Device checks use the same SSH route as `agent-bridge status`. The app reads up
 to 6 MB of recent activity from the current and previous logs on this Mac. A delivery to a peer's inbox confirms

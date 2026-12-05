@@ -23,6 +23,13 @@ Each entry looks like:
 
 ---
 **Date:** 2026-12-05
+**Trigger:** Make the macOS status rows open their dashboard details.
+**Finding:** A menu view replaces the standard item drawing and event handling. A standard AppKit menu item supplies native activation and accessibility, with a subtitle available starting at macOS 14.4.
+**Fix:** Use ordinary menu items with typed dashboard destinations. Grouped devices carry the route ID behind the label. Aggregate inbox rows focus their matching dashboard section.
+**Guard:** Dashboard logic tests capture row types, exact device routing, and repeated navigation to the same inbox section.
+
+---
+**Date:** 2026-12-05
 **Trigger:** Clicking Overview and Devices in the macOS dashboard.
 **Symptom:** Sidebar clicks left the active page unchanged on the installed app. Clicking an Overview action that called the store still opened Devices.
 **Root cause:** The sidebar relied on implicit SwiftUI list selection as its only action inside the split view. The detail switch depended on that selection being delivered.

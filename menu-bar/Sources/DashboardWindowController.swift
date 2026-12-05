@@ -91,6 +91,11 @@ final class DashboardWindowController: NSObject, NSWindowDelegate {
         reportState()
     }
 
+    func showFromStatusMenu(_ destination: StatusDestination?) {
+        if let destination { store.showStatusDestination(destination) }
+        show()
+    }
+
     private func makeWindow() -> NSWindow {
         let hosting = NSHostingController(rootView: DashboardRootView(store: store))
         // Let SwiftUI set only the minimum size; the user is free to make the

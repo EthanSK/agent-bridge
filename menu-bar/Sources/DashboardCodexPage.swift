@@ -57,20 +57,29 @@ struct CodexPage: View {
             }
         } else {
             VSplitView {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(alignment: .top, spacing: 12) {
-                            receiverBox
-                            totalsBox
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack(alignment: .top, spacing: 12) {
+                                destination(.receiver) { receiverBox }
+                                destination(.inbox) { totalsBox }
+                            }
+                            destination(.delivery) { deliveryBox }
+                            tasksBox
+                            if let unbound = store.status.codexDetails?.unbound, !unbound.isEmpty {
+                                unboundBox(unbound)
+                            }
+                            recentBox
+                            toolsBox
                         }
-                        tasksBox
-                        if let unbound = store.status.codexDetails?.unbound, !unbound.isEmpty {
-                            unboundBox(unbound)
-                        }
-                        recentBox
-                        toolsBox
+                        .padding(16)
                     }
-                    .padding(16)
+                    .task(id: store.codexFocus) {
+                        guard let focus = store.codexFocus else { return }
+                        await Task.yield()
+                        guard !Task.isCancelled else { return }
+                        proxy.scrollTo(focus.section, anchor: .top)
+                    }
                 }
                 .frame(minHeight: 260, idealHeight: 420)
                 taskInspector
@@ -79,16 +88,28 @@ struct CodexPage: View {
         }
     }
 
+    private func destination<Content: View>(_ section: CodexInboxSection,
+                                           @ViewBuilder content: () -> Content) -> some View {
+        content()
+            .overlay {
+                if store.codexFocus?.section == section {
+                    RoundedRectangle(cornerRadius: 8)
+                        .strokeBorder(Color.accentColor, lineWidth: 2)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .id(section)
+    }
+
     // MARK: Receiver
 
     private var receiverBox: some View {
         DashboardBox(title: DashCopy.codexReceiver, source: .live) {
             if let summary = store.status.codex.value {
-                // The menu's own service row (always the last Codex row), so
-                // the window and the menu word the receiver state identically.
-                StatusRowView(row: MenuPresenter.codexRows(store.status.codex, now: store.now).last
-                              ?? StatusRow(symbol: "questionmark.circle", tone: .muted, symbolLabel: Copy.unknownStatus,
-                                           title: Copy.unknownStatus, detail: nil))
+                if let row = MenuPresenter.codexReceiverRow(store.status.codex, now: store.now) {
+                    StatusRowView(row: row)
+                }
                 if let details = store.status.codexDetails {
                     FactRow(DashCopy.serviceState, DashCopy.serviceDetail(details.service))
                     FactRow(DashCopy.runningVersion, details.serviceVersion ?? DashCopy.notReported,
@@ -124,18 +145,17 @@ struct CodexPage: View {
                     GridRow {
                         StatTile(value: "\(summary.connectedTasks)", caption: DashCopy.tasksConnectedCaption,
                                  detail: summary.pausedTasks > 0 ? Copy.tasksPaused(summary.pausedTasks) : nil)
-                        StatTile(value: "\(summary.deadLetters)", caption: DashCopy.undeliverableCaption,
-                                 tone: summary.deadLetters > 0 ? .warning : .neutral)
-                    }
-                    if summary.waitingForUnconnectedTasks > 0 {
-                        GridRow {
-                            StatTile(value: "\(summary.waitingForUnconnectedTasks)",
-                                     caption: DashCopy.waitingForUnconnectedCaption,
-                                     symbol: "exclamationmark.triangle.fill", tone: .warning)
-                                .gridCellColumns(2)
-                        }
+                            .gridCellColumns(2)
                     }
                 }
+            }
+        }
+    }
+
+    private var deliveryBox: some View {
+        DashboardBox(title: DashCopy.deliveries, source: .live) {
+            if let row = MenuPresenter.codexDeliveryRow(store.status.codex, now: store.now) {
+                StatusRowView(row: row)
             }
         }
     }
