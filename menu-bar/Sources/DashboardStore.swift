@@ -55,6 +55,13 @@ final class DashboardStore: ObservableObject {
     // MARK: Navigation (owned here so the menu and keyboard shortcuts can drive it)
 
     @Published var selection: DashboardSection? = .overview
+    struct CodexFocus: Equatable {
+        let section: CodexInboxSection
+        // Repeating the same menu click should scroll back after manual scrolling.
+        let id = UUID()
+    }
+
+    @Published private(set) var codexFocus: CodexFocus?
     /// Device highlighted on the Devices page.
     @Published var selectedDevice: String?
     /// Device the Messages/Commands pages are narrowed to (from a device page).
@@ -322,17 +329,31 @@ final class DashboardStore: ObservableObject {
     // MARK: Navigation helpers
 
     func show(_ section: DashboardSection) {
+        if codexFocus != nil { codexFocus = nil }
         if selection != section { selection = section }
+    }
+
+    func showStatusDestination(_ destination: StatusDestination) {
+        switch destination {
+        case .devices:
+            selectedDevice = nil
+            show(.devices)
+        case .device(let name):
+            showDevice(name)
+        case .codex(let section):
+            codexFocus = CodexFocus(section: section)
+            selection = .codex
+        }
     }
 
     func showDevice(_ name: String) {
         selectedDevice = name
-        selection = .devices
+        show(.devices)
     }
 
     /// Opens Messages or Commands narrowed to one device.
     func show(_ section: DashboardSection, forDevice name: String?) {
         deviceFilter = name
-        selection = section
+        show(section)
     }
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## agent-bridge 4.16.0 — 2026-12-05
+
+- Open device details and Codex Inbox sections directly from the macOS menu.
+
 ## agent-bridge 4.15.1 — 2026-12-05
 
 - Keep a removed route’s history under its known device without showing the route as a second device.

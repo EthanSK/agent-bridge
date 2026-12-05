@@ -8,13 +8,12 @@
 //  arrow-key navigation, VoiceOver, light/dark appearance, Escape to close
 //  and automatic scrolling for long lists from macOS itself, and opening it
 //  doesn't pull keyboard focus away from the app the user is working in.
-//  Status rows are non-interactive. They draw their own labels and symbols
-//  because AppKit dims and can remove the artwork from a disabled title.
+//  Each status row is a native menu item that opens its dashboard destination.
+//  Native items provide the same click, keyboard and VoiceOver actions.
 //
 //  First row (Ethan's Coding Preferences rule): the app's name and installed
 //  version from its own bundle ("Agent Bridge 0.1.0", AppIdentity). It is the
-//  one clickable row at the top and opens/focuses the dashboard window; Quit
-//  uses the same name. The rest of the menu stays a quick summary.
+//  first row and opens/focuses the dashboard window; Quit uses the same name. The rest of the menu stays a quick summary.
 //
 //  Lifecycle:
 //    menuWillOpen → read login-item/logs state, ask the store to refresh,
@@ -37,7 +36,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
     private let store: StatusStore
     /// Opens/focuses the dashboard window (DashboardWindowController.show).
-    private let openDashboard: () -> Void
+    private let openDashboard: (StatusDestination?) -> Void
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let menu = NSMenu()
     private var tickTimer: Timer?
@@ -55,7 +54,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private let loginItem = NSMenuItem(title: Copy.openAtLogin, action: nil, keyEquivalent: "")
     private let quitItem = NSMenuItem(title: Copy.quit(AppIdentity.name()), action: nil, keyEquivalent: "q")
 
-    init(store: StatusStore, openDashboard: @escaping () -> Void) {
+    init(store: StatusStore, openDashboard: @escaping (StatusDestination?) -> Void) {
         self.store = store
         self.openDashboard = openDashboard
         super.init()
@@ -115,8 +114,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     }
 
     private func buildMenu() {
-        // We set isEnabled ourselves: status rows stay disabled (not
-        // clickable), actions stay enabled.
+        // System commands are enabled from their current state.
         menu.autoenablesItems = false
         menu.delegate = self
 
@@ -128,7 +126,6 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         menu.addItem(appItem)
         menu.addItem(.separator())
 
-        headerItem.isEnabled = false
         menu.addItem(headerItem)
         menu.addItem(.separator())
         menu.addItem(devicesHeader)
@@ -243,51 +240,20 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         }
     }
 
-    /// Keep status rows read-only without drawing them as disabled text. — GPT-6.2 Sol
     private func apply(_ row: StatusRow, to item: NSMenuItem) {
         if let current = item.representedObject as? StatusRow, current == row { return }
         item.representedObject = row
-        item.isEnabled = false
-        item.title = [row.title, row.detail].compactMap { $0 }.joined(separator: ", ")
-
-        let width: CGFloat = 320
-        let textX: CGFloat = 36
-        let textWidth = width - textX - 14
-        let padding: CGFloat = 5
-        let titleHeight: CGFloat = 17
-        var detailHeight: CGFloat = 0
-        let view = NSView()
-
-        if let detail = row.detail {
-            let label = NSTextField(wrappingLabelWithString: detail)
-            label.font = .menuFont(ofSize: NSFont.smallSystemFontSize)
-            label.textColor = .secondaryLabelColor
-            label.maximumNumberOfLines = 2
-            label.preferredMaxLayoutWidth = textWidth
-            detailHeight = min(30, ceil(label.intrinsicContentSize.height))
-            label.frame = NSRect(x: textX, y: padding, width: textWidth, height: detailHeight)
-            view.addSubview(label)
+        item.target = self
+        item.action = #selector(openStatusDestination(_:))
+        item.isEnabled = true
+        item.image = Self.symbolImage(row)
+        if #available(macOS 14.4, *) {
+            item.title = row.title
+            item.subtitle = row.detail
+        } else {
+            item.title = [row.title, row.detail].compactMap { $0 }.joined(separator: " · ")
         }
-
-        let titleY = padding + detailHeight
-        let title = NSTextField(labelWithString: row.title)
-        title.font = .menuFont(ofSize: 0)
-        title.textColor = .labelColor
-        title.lineBreakMode = .byTruncatingTail
-        title.frame = NSRect(x: textX, y: titleY, width: textWidth, height: titleHeight)
-        view.addSubview(title)
-
-        if let symbol = Self.symbolImage(row) {
-            let image = NSImageView(image: symbol)
-            image.frame = NSRect(x: 14, y: titleY, width: 16, height: titleHeight)
-            view.addSubview(image)
-        }
-
-        view.frame = NSRect(x: 0, y: 0, width: width, height: titleY + titleHeight + padding)
-        view.setAccessibilityElement(true)
-        view.setAccessibilityRole(.staticText)
-        view.setAccessibilityLabel(item.title)
-        item.view = view
+        item.setAccessibilityLabel([row.title, row.detail].compactMap { $0 }.joined(separator: ", "))
     }
 
     /// Coloured SF Symbol for a row. Not a template image, so the menu keeps
@@ -342,7 +308,12 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     // MARK: Actions
 
     @objc private func openDashboardFromMenu(_ sender: Any?) {
-        openDashboard()
+        openDashboard(nil)
+    }
+
+    @objc private func openStatusDestination(_ sender: NSMenuItem) {
+        guard let row = sender.representedObject as? StatusRow else { return }
+        openDashboard(row.destination)
     }
 
     @objc private func refreshNow(_ sender: Any?) {

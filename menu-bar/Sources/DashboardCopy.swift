@@ -412,8 +412,6 @@ extension Copy {
         static let waitingForTasks = "waiting"
         static let beingDeliveredNow = "being delivered"
         static let tasksConnectedCaption = "tasks connected"
-        static let undeliverableCaption = "couldn’t be delivered"
-        static let waitingForUnconnectedCaption = "waiting for a task that isn’t connected"
         static let connectedTasks = "Connected Codex tasks"
         static let connectFromTask = "Connect a task by running this inside it:"
         static let unconnectedInboxes = "Messages for tasks that aren’t connected"
