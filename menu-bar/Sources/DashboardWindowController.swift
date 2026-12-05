@@ -8,13 +8,11 @@
 //  Window lifecycle:
 //    show()                 → created on first use (then kept, never released),
 //                             de-minimised, brought to front, app activated.
-//                             The app becomes a normal app (Dock icon, app
-//                             menu, ⌘W/⌘Q/⌘C) while the window is open…
+//                             The app stays a menu-bar accessory while open.
 //    key / resign key /
 //    minimise / occlusion   → DashboardStore.windowStateChanged(visible:key:)
 //                             so refreshes run only while it's on screen
-//    windowWillClose        → …and goes back to a menu-bar-only app (no Dock
-//                             icon) when it closes. Nothing keeps running.
+//    windowWillClose        → dashboard refreshes stop when it closes.
 //
 //  Launch rule (LaunchContext):
 //    opened by the user (Finder, Launchpad, Spotlight, `open`) → show window
@@ -82,9 +80,6 @@ final class DashboardWindowController: NSObject, NSWindowDelegate {
         let window = self.window ?? makeWindow()
         self.window = window
 
-        // Normal app while the window is open: Dock icon, main menu, and the
-        // window can be found with ⌘-Tab.
-        NSApp.setActivationPolicy(.regular)
         if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
         if #available(macOS 14.0, *) {
@@ -102,7 +97,7 @@ final class DashboardWindowController: NSObject, NSWindowDelegate {
         // window bigger (the default would also pin it to SwiftUI's ideal size).
         hosting.sizingOptions = [.minSize]
 
-        let window = NSWindow(
+        let window = DashboardWindow(
             contentRect: NSRect(origin: .zero, size: Self.defaultSize),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
@@ -146,13 +141,11 @@ final class DashboardWindowController: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         store.windowStateChanged(visible: false, key: false)
-        // Back to a menu-bar-only app: no Dock icon, no app menu.
-        NSApp.setActivationPolicy(.accessory)
     }
 
     // MARK: Main menu
 
-    /// The app's menu bar while the window is open. Standard items target the
+    /// Keyboard commands for the dashboard window. Standard items target the
     /// first responder (AppKit routes them); dashboard items target self.
     func makeMainMenu() -> NSMenu {
         let name = AppIdentity.name()
@@ -245,5 +238,15 @@ final class DashboardWindowController: NSObject, NSWindowDelegate {
         if let url = URL(string: DashCopy.repositoryURL + "#readme") {
             NSWorkspace.shared.open(url)
         }
+    }
+}
+
+/// The accessory app has no global menu. Give its focused window access to
+/// the same AppKit commands without promoting the app into the Dock.
+private final class DashboardWindow: NSWindow {
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if super.performKeyEquivalent(with: event) { return true }
+        guard event.modifierFlags.contains(.command) else { return false }
+        return NSApp.mainMenu?.performKeyEquivalent(with: event) == true
     }
 }

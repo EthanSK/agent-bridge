@@ -322,7 +322,7 @@ final class DashboardStore: ObservableObject {
     // MARK: Navigation helpers
 
     func show(_ section: DashboardSection) {
-        selection = section
+        if selection != section { selection = section }
     }
 
     func showDevice(_ name: String) {

@@ -24,30 +24,35 @@ import SwiftUI
 /// One row of the devices table: a live probe entry and/or log history.
 struct DeviceRowModel: Identifiable, Equatable {
     /// Lowercased name: the log matches names case-insensitively.
-    var id: String { name.lowercased() }
+    var id: String { isLocal ? "local" : name.lowercased() }
     let name: String
-    var displayName: String { DeviceLabels.current.displayName(for: name) }
-    /// nil when the device is only in the log (not in the current paired list).
+    var displayName: String { isLocal && name == "local" ? Copy.thisDevice : DeviceLabels.current.displayName(for: name) }
     let live: DeviceSnapshot.Device?
     let history: DeviceHistory
+    var routes: [DeviceSnapshot.Device] = []
+    var isLocal = false
+
+    func matches(_ candidate: String) -> Bool {
+        candidate.caseInsensitiveCompare(name) == .orderedSame || candidate.lowercased() == id
+            || routes.contains { candidate.caseInsensitiveCompare($0.name) == .orderedSame }
+    }
 
     /// Paired devices in probe order, then log-only devices by name.
     static func rows(snapshot: DeviceSnapshot?, history: ActivityHistory?) -> [DeviceRowModel] {
-        var rows: [DeviceRowModel] = []
-        var seen = Set<String>()
-        for device in snapshot?.devices ?? [] {
-            let key = device.name.lowercased()
-            guard seen.insert(key).inserted else { continue }
-            rows.append(.init(name: device.name, live: device,
-                              history: history?.device(named: device.name) ?? DeviceHistory()))
-        }
+        let localName = snapshot?.localName ?? "local"
+        var rows = [DeviceRowModel(name: localName, live: nil, history: DeviceHistory(), isLocal: true)]
         // The probe can't list a device that isn't paired, but the probe may
         // also have failed entirely; either way these come from the log only.
         // This Mac's own name (same-machine sends) isn't a peer.
-        var skipped: Set<String> = ["local", "self", "localhost"]
-        if let localKey = snapshot?.localName?.lowercased() { skipped.insert(localKey) }
+        var seen: Set<String> = ["local", "self", "localhost", localName.lowercased()]
+        for device in snapshot?.pairedDevices ?? [] {
+            guard !seen.contains(device.name.lowercased()) else { continue }
+            seen.formUnion(device.routes.map { $0.name.lowercased() })
+            rows.append(.init(name: device.name, live: device.preferredRoute,
+                              history: history?.device(named: device.name) ?? DeviceHistory(), routes: device.routes))
+        }
         var logOnly: [DeviceRowModel] = []
-        for (key, deviceHistory) in history?.devices ?? [:] where !seen.contains(key) && !skipped.contains(key) {
+        for (key, deviceHistory) in history?.devices ?? [:] where !seen.contains(key) {
             logOnly.append(DeviceRowModel(name: deviceHistory.displayName ?? key, live: nil, history: deviceHistory))
         }
         logOnly.sort { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
@@ -82,34 +87,25 @@ struct DevicesPage: View {
     private var content: some View {
         let rows = self.rows
         let probe = store.status.devices
-        if rows.isEmpty {
-            if probe.value == nil, let failure = probe.failure {
-                EmptyStateView(symbol: "exclamationmark.triangle", title: Copy.devicesUnavailable,
-                               detail: Copy.failureReason(failure))
-            } else if probe.value == nil {
-                EmptyStateView(symbol: "ellipsis.circle", title: Copy.checkingDevices)
-            } else {
-                VStack(spacing: 12) {
-                    EmptyStateView(symbol: "desktopcomputer", title: Copy.noDevices,
-                                   detail: DashCopy.noDevicesDetail)
-                    CommandChip(command: "agent-bridge setup")
-                    Spacer()
-                }
+        if probe.value == nil, let failure = probe.failure {
+            Text(Copy.failureReason(failure)).foregroundStyle(.secondary).padding(8)
+        } else if let snapshot = probe.value, snapshot.devices.isEmpty && rows.count == 1 {
+            HStack {
+                Text(Copy.noDevices).foregroundStyle(.secondary)
+                CommandChip(command: "agent-bridge setup")
             }
-        } else {
-            VSplitView {
-                table(rows)
-                    .frame(minHeight: 150, idealHeight: 260)
-                inspector(rows)
-                    .frame(minHeight: 180, idealHeight: 300)
-            }
+            .padding(8)
+        }
+        VSplitView {
+            table(rows).frame(minHeight: 150, idealHeight: 260)
+            inspector(rows).frame(minHeight: 180, idealHeight: 300)
         }
     }
 
     // MARK: Table
 
     private func table(_ rows: [DeviceRowModel]) -> some View {
-        Table(rows, selection: selection) {
+        Table(rows, selection: selection(rows)) {
             TableColumn(DashCopy.columnStatus) { row in
                 liveStatus(row)
             }
@@ -129,7 +125,7 @@ struct DevicesPage: View {
             }
             .width(min: 110, ideal: 140)
             TableColumn(DashCopy.columnLastCommand) { row in
-                Text(row.history.lastCommandAt.map { MenuPresenter.relative($0, now: store.now) } ?? DashCopy.notRecorded)
+                Text(histories(row).compactMap(\.lastCommandAt).max().map { MenuPresenter.relative($0, now: store.now) } ?? DashCopy.notRecorded)
                     .foregroundStyle(.secondary)
             }
             .width(min: 110, ideal: 140)
@@ -137,12 +133,14 @@ struct DevicesPage: View {
         .accessibilityLabel(DashCopy.title(.devices))
     }
 
-    /// The table selects by lowercased name; the store keeps the display name.
-    private var selection: Binding<String?> {
+    /// The table selects a device; the inspector can retain a specific route.
+    private func selection(_ rows: [DeviceRowModel]) -> Binding<String?> {
         Binding(
-            get: { store.selectedDevice?.lowercased() },
+            get: { store.selectedDevice.flatMap { selected in rows.first { $0.matches(selected) }?.id } },
             set: { key in
-                store.selectedDevice = key.flatMap { key in rows.first { $0.id == key }?.name }
+                guard key != store.selectedDevice.flatMap({ selected in rows.first { $0.matches(selected) }?.id }) else { return }
+                let row = key.flatMap { key in rows.first { $0.id == key } }
+                store.selectedDevice = row?.live?.name ?? row?.id
             }
         )
     }
@@ -156,8 +154,9 @@ struct DevicesPage: View {
 
     /// Live state words + symbol. Grey and "Last known" when not current;
     /// "Not paired now" for log-only rows (never shown as "offline").
-    private func liveStatus(_ row: DeviceRowModel) -> some View {
-        guard let device = row.live else {
+    private func liveStatus(_ row: DeviceRowModel, route: DeviceSnapshot.Device? = nil) -> some View {
+        if row.isLocal { return StatusLabel(Copy.thisDevice, symbol: "desktopcomputer", tone: .neutral) }
+        guard let device = route ?? row.live else {
             return StatusLabel(DashCopy.notInPairedList, symbol: "clock.arrow.circlepath", tone: .muted)
         }
         let label = DashboardPresenter.reachability(device.reachability)
@@ -167,8 +166,9 @@ struct DevicesPage: View {
         return StatusLabel(label)
     }
 
-    private func connection(_ row: DeviceRowModel) -> String? {
-        switch row.live?.transport {
+    private func connection(_ row: DeviceRowModel, route: DeviceSnapshot.Device? = nil) -> String? {
+        if route == nil && row.routes.count > 1 { return Copy.routeCount(row.routes.count) }
+        switch (route ?? row.live)?.transport {
         case .localNetwork?: return Copy.localNetwork
         case .internet?: return Copy.internet
         case nil: return nil
@@ -176,14 +176,21 @@ struct DevicesPage: View {
     }
 
     private func lastMessage(_ row: DeviceRowModel) -> Date? {
-        [row.history.lastWrittenAt, row.history.lastReceivedAt].compactMap { $0 }.max()
+        histories(row).flatMap { [$0.lastWrittenAt, $0.lastReceivedAt] }.compactMap { $0 }.max()
+    }
+
+    private func histories(_ row: DeviceRowModel) -> [DeviceHistory] {
+        guard !row.routes.isEmpty, let history = store.history else { return [row.history] }
+        return row.routes.map { history.device(named: $0.name) }
     }
 
     // MARK: Inspector
 
     @ViewBuilder
     private func inspector(_ rows: [DeviceRowModel]) -> some View {
-        if let key = store.selectedDevice?.lowercased(), let row = rows.first(where: { $0.id == key }) {
+        if let key = store.selectedDevice, let row = rows.first(where: { $0.matches(key) }) {
+            let route = row.routes.first { $0.name.caseInsensitiveCompare(key) == .orderedSame } ?? row.live
+            let routeName = route?.name ?? row.name
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
@@ -191,18 +198,34 @@ struct DevicesPage: View {
                             .font(.title3.weight(.semibold))
                             .accessibilityAddTraits(.isHeader)
                         Spacer()
-                        Button(DashCopy.showMessages) { store.show(.messages, forDevice: row.name) }
-                        Button(DashCopy.showCommands) { store.show(.commands, forDevice: row.name) }
+                        if row.isLocal {
+                            Button(DashCopy.title(.codex)) { store.show(.codex) }
+                            Button(DashCopy.title(.diagnostics)) { store.show(.diagnostics) }
+                        } else {
+                            Button(DashCopy.showMessages) { store.show(.messages, forDevice: routeName) }
+                            Button(DashCopy.showCommands) { store.show(.commands, forDevice: routeName) }
+                        }
                     }
-                    HStack(alignment: .top, spacing: 12) {
-                        liveBox(row)
-                        historyBox(row)
-                    }
-                    HStack(spacing: 8) {
-                        Text(DashCopy.checkFromTerminal)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                        CommandChip(command: "agent-bridge status " + ShellQuote.argument(row.name))
+                    if row.isLocal {
+                        DashboardBox(title: Copy.thisDevice) { Text(DashCopy.thisDeviceDetail) }
+                    } else {
+                        if row.routes.count > 1 {
+                            Picker(DashCopy.connectionRoute, selection: Binding(get: { routeName }, set: { store.selectedDevice = $0 })) {
+                                ForEach(row.routes, id: \.name) { member in
+                                    let state = DashboardPresenter.reachability(member.reachability).step
+                                    Text("\(member.name) · \(connection(row, route: member) ?? DashCopy.notReported) · \(isStale() ? Copy.lastKnown(state) : state)")
+                                        .tag(member.name)
+                                }
+                            }
+                        }
+                        HStack(alignment: .top, spacing: 12) {
+                            liveBox(row, route: route)
+                            historyBox(store.history?.device(named: routeName) ?? row.history)
+                        }
+                        HStack(spacing: 8) {
+                            Text(DashCopy.checkFromTerminal).font(.callout).foregroundStyle(.secondary)
+                            CommandChip(command: "agent-bridge status " + ShellQuote.argument(routeName))
+                        }
                     }
                 }
                 .padding(16)
@@ -213,11 +236,11 @@ struct DevicesPage: View {
         }
     }
 
-    private func liveBox(_ row: DeviceRowModel) -> some View {
+    private func liveBox(_ row: DeviceRowModel, route: DeviceSnapshot.Device?) -> some View {
         DashboardBox(title: DashCopy.liveCheckTitle, source: .live) {
-            if let device = row.live {
-                liveStatus(row)
-                FactRow(DashCopy.connection, connection(row) ?? DashCopy.notReported, muted: connection(row) == nil)
+            if let device = route {
+                liveStatus(row, route: device)
+                FactRow(DashCopy.connection, connection(row, route: device) ?? DashCopy.notReported, muted: connection(row, route: device) == nil)
                 FactRow(DashCopy.roundTrip,
                         device.reachability == .reachable ? (device.latencyMs.map(Copy.latency) ?? DashCopy.notReported) : DashCopy.notApplicable,
                         muted: device.reachability != .reachable || device.latencyMs == nil)
@@ -231,8 +254,7 @@ struct DevicesPage: View {
         }
     }
 
-    private func historyBox(_ row: DeviceRowModel) -> some View {
-        let history = row.history
+    private func historyBox(_ history: DeviceHistory) -> some View {
         return DashboardBox(title: DashCopy.historyTitle, source: .log) {
             if store.history == nil || store.history?.coverage.fileExists == false {
                 Text(store.historyFreshness)

@@ -48,8 +48,7 @@ enum AgentBridgeMenuBarApp {
         let delegate = AppDelegate()
         app.delegate = delegate
         // Belt and braces with LSUIElement in Info.plist: no Dock icon and no
-        // app menu, even when the binary is run outside its bundle. The
-        // dashboard switches to a normal app only while its window is open.
+        // app menu, even while the dashboard is open or when running outside its bundle.
         app.setActivationPolicy(.accessory)
         // NSApplication.delegate is weak; keep ours alive for the app's life.
         withExtendedLifetime(delegate) {
@@ -74,8 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuController = StatusMenuController(store: store) { [weak dashboard] in
             dashboard?.show()
         }
-        // Only visible while the window is open (the app is menu-bar-only
-        // otherwise), but set once here.
+        // The dashboard forwards its focused window's keyboard shortcuts.
         NSApp.mainMenu = dashboard.makeMainMenu()
 
         // Read the launch event before anything else changes it: a user

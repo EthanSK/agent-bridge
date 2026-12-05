@@ -44,7 +44,7 @@ struct OverviewPage: View {
     // MARK: Tiles
 
     private var tiles: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), spacing: 12, alignment: .top)],
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 2),
                   alignment: .leading, spacing: 12) {
             GroupBox { devicesTile } label: { tileLabel(DashCopy.title(.devices), .live) }
             GroupBox { codexTile } label: { tileLabel(DashCopy.title(.codex), .live) }
@@ -65,14 +65,19 @@ struct OverviewPage: View {
         let probe = store.status.devices
         return Group {
             if let snapshot = probe.value {
-                let reachable = snapshot.devices.filter { $0.reachability == .reachable }.count
-                let total = snapshot.devices.count + snapshot.hiddenDeviceCount
+                let devices = snapshot.pairedDevices
+                let reachable = devices.filter { $0.reachability == .reachable }.count
+                let allReachable = reachable == devices.count && snapshot.hiddenDeviceCount == 0
+                let freshness = probe.failure.map { DashCopy.lastKnownBecause(Copy.failureReason($0)) } ?? store.liveFreshness
+                let detail = snapshot.hiddenDeviceCount > 0
+                    ? freshness + " · " + Copy.moreRoutes(snapshot.hiddenDeviceCount)
+                    : freshness
                 StatTile(
-                    value: DashCopy.countOf(reachable, total),
+                    value: DashCopy.countOf(reachable, devices.count),
                     caption: DashCopy.devicesReachable,
-                    detail: probe.failure == nil ? store.liveFreshness : DashCopy.lastKnownBecause(Copy.failureReason(probe.failure!)),
-                    symbol: reachable == total ? "checkmark.circle.fill" : "exclamationmark.triangle.fill",
-                    tone: probe.failure != nil ? .muted : (reachable == total ? .good : .warning)
+                    detail: detail,
+                    symbol: allReachable ? "checkmark.circle.fill" : "exclamationmark.triangle.fill",
+                    tone: probe.failure != nil ? .muted : (allReachable ? .good : .warning)
                 )
             } else {
                 StatTile(

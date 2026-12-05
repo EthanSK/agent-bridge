@@ -334,8 +334,8 @@ enum DashboardPresenter {
 
         // Live device state (the latest check; "last known" if it failed since).
         if let snapshot = devices.value {
-            let lastKnown = devices.failure != nil
-            for device in snapshot.devices {
+            let lastKnown = devices.failure != nil || devices.valueAt.map { now.timeIntervalSince($0) > StatusStore.staleAfter } == true
+            for device in snapshot.pairedDevices {
                 let displayName = DeviceLabels.current.displayName(for: device.name)
                 switch device.reachability {
                 case .unreachable:
