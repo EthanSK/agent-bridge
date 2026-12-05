@@ -1,5 +1,9 @@
 # Changelog
 
+## agent-bridge 4.17.2 — 2026-12-05
+
+- Resume an explicitly selected projectless new-chat draft when input interrupted submission. Verify the complete draft and its new-chat controls before pressing Send once.
+
 ## agent-bridge 4.17.1 — 2026-12-05
 
 - Keep Codex follow-up relay chats visible in history and unpinned. Temporary send data still clears after use or expiry.

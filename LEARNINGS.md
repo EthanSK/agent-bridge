@@ -23,6 +23,12 @@ Each entry looks like:
 
 ---
 **Date:** 2026-12-05
+**Trigger:** New desktop chat preparation stopped after Codex received the draft and macOS received live input.
+**Fix:** An explicit resume can press the scoped native Send button on the original projectless new-chat form, after verifying its full draft and live controls. No second deep link or unconditional Return is needed. Verify the saved matching turn independently.
+
+---
+
+**Date:** 2026-12-05
 **Trigger:** Sending a follow-up to an existing desktop Codex chat.
 **Symptom:** The Accessibility route stopped on the recipient's model picker. A headless resume could also encounter a Desktop writer and could not use Desktop host tools.
 **Fix:** Wake a new, empty, unpinned chat in the destination desktop and use its native send tool with the exact recipient and prompt. Verify the relay's actual Sol turn and consume an exclusive claim before calling native send. Keep the recipient's model picker, draft, sidebar and bindings out of the send path.

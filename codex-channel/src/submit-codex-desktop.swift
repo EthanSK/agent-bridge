@@ -16,6 +16,7 @@ struct Submission: Decodable {
     let decreaseReasoning: Key?
     let expiresAt: TimeInterval
     let lockPath: String
+    let resumeDraft: Bool?
 }
 
 struct Key: Decodable {
@@ -112,6 +113,23 @@ func composer(_ window: AXUIElement, job: Submission) throws -> AXUIElement {
     let candidates = job.threadTitle == nil ? all.filter { matches(draft($0), prompt: job.prompt) } : all
     guard candidates.count == 1 else { throw Stop.window }
     return candidates[0]
+}
+
+func verifyPreparedNewChat(_ window: AXUIElement, job: Submission) throws {
+    guard try editors(window).count == 1 else { throw Stop.window }
+    var ancestor = try composer(window, job: job)
+    // A matching draft alone does not prove this is a new chat. The
+    // projectless new-chat form exposes Location and Choose project in its
+    // own container; the existing-chat composer does not.
+    for _ in 0..<8 {
+        guard let parent = element(ancestor, "AXParent"),
+              !CFEqual(parent, window), text(parent, "AXRole") != "AXWindow" else { break }
+        ancestor = parent
+        let controls = try tree(parent).filter { text($0, "AXRole") == "AXPopUpButton" }
+        if controls.contains(where: { label($0, "Location") }),
+           controls.contains(where: { label($0, "Choose project") }) { return }
+    }
+    throw Stop.draft
 }
 
 func draft(_ input: AXUIElement) -> String? {
@@ -252,22 +270,30 @@ func submit(_ job: Submission) throws {
     }
     try fresh(job)
     let running = codexApps()
-    guard running.count <= 1 else { throw Stop.window }
+    let resumeDraft = job.resumeDraft == true
+    guard running.count <= 1, !resumeDraft || (running.count == 1 && job.threadTitle == nil) else { throw Stop.window }
     if let existing = running.first {
         guard existing.bundleURL?.path == job.appPath else { throw Stop.window }
         let (_, window) = try focus(existing)
         try verifyIdleComposer(window)
-        guard try editors(window).allSatisfy({ draft($0) == "" }) else { throw Stop.draft }
+        if resumeDraft {
+            try checkWorkspaceTrust(window)
+            try verifyPreparedNewChat(window, job: job)
+        } else {
+            guard try editors(window).allSatisfy({ draft($0) == "" }) else { throw Stop.draft }
+        }
     }
-    try fresh(job)
-    let opener = Process()
-    opener.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-    opener.arguments = ["-g", "-a", job.appPath, job.link]
-    opener.standardOutput = FileHandle.nullDevice
-    opener.standardError = FileHandle.nullDevice
-    try opener.run()
-    opener.waitUntilExit()
-    guard opener.terminationStatus == 0 else { throw Stop.launch }
+    if !resumeDraft {
+        try fresh(job)
+        let opener = Process()
+        opener.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        opener.arguments = ["-g", "-a", job.appPath, job.link]
+        opener.standardOutput = FileHandle.nullDevice
+        opener.standardError = FileHandle.nullDevice
+        try opener.run()
+        opener.waitUntilExit()
+        guard opener.terminationStatus == 0 else { throw Stop.launch }
+    }
 
     guard let app = try waitFor(job, seconds: 14, openingCodex: true, {
         let apps = codexApps()
@@ -314,6 +340,7 @@ func submit(_ job: Submission) throws {
     try verifyIdleComposer(window, composerArea: modelControls(window, job: job).area)
     guard matches(draft(currentInput), prompt: job.prompt),
           try modelLabel(modelControls(window, job: job).title) == "\(modelLabel(job.model)) \(job.effort)" else { throw Stop.draft }
+    if resumeDraft { try verifyPreparedNewChat(window, job: job) }
     try press(send, job: job, app: app, window: window, error: .send)
 }
 
