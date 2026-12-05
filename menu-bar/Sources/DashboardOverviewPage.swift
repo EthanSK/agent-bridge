@@ -44,7 +44,7 @@ struct OverviewPage: View {
     // MARK: Tiles
 
     private var tiles: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), spacing: 12, alignment: .top)],
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 2),
                   alignment: .leading, spacing: 12) {
             GroupBox { devicesTile } label: { tileLabel(DashCopy.title(.devices), .live) }
             GroupBox { codexTile } label: { tileLabel(DashCopy.title(.codex), .live) }
@@ -65,8 +65,9 @@ struct OverviewPage: View {
         let probe = store.status.devices
         return Group {
             if let snapshot = probe.value {
-                let reachable = snapshot.devices.filter { $0.reachability == .reachable }.count
-                let total = snapshot.devices.count + snapshot.hiddenDeviceCount
+                let devices = snapshot.pairedDevices
+                let reachable = devices.filter { $0.reachability == .reachable }.count
+                let total = devices.count + snapshot.hiddenDeviceCount
                 StatTile(
                     value: DashCopy.countOf(reachable, total),
                     caption: DashCopy.devicesReachable,

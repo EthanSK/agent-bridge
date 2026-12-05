@@ -40,13 +40,13 @@ struct DashboardSidebar: View {
     @ObservedObject var store: DashboardStore
 
     var body: some View {
-        List(selection: $store.selection) {
-            row(.overview).badge(problemCount)
+        List {
+            row(.overview, count: problemCount)
             Section(DashCopy.sidebarBridge) {
-                row(.devices).badge(unreachableCount)
+                row(.devices, count: unreachableCount)
                 row(.messages)
                 row(.commands)
-                row(.codex).badge(codexWaiting)
+                row(.codex, count: codexWaiting)
             }
             Section(DashCopy.sidebarThisMac) {
                 row(.diagnostics)
@@ -59,9 +59,25 @@ struct DashboardSidebar: View {
         }
     }
 
-    private func row(_ section: DashboardSection) -> some View {
-        Label(DashCopy.title(section), systemImage: DashCopy.symbol(section))
-            .tag(section)
+    private func row(_ section: DashboardSection, count: Int = 0) -> some View {
+        let selected = (store.selection ?? .overview) == section
+        // An explicit action owns mouse and accessibility navigation. The
+        // previous split-view sidebar relied on implicit List selection,
+        // which could show a page without making its sidebar rows actionable.
+        return Button { store.show(section) } label: {
+            HStack {
+                Label(DashCopy.title(section), systemImage: DashCopy.symbol(section))
+                Spacer(minLength: 8)
+                if count > 0 { Text("\(count)").foregroundStyle(.secondary) }
+            }
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(DashCopy.title(section))
+        .accessibilityValue(count > 0 ? "\(count)" : "")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .listRowBackground(selected ? Color.accentColor.opacity(0.18) : Color.clear)
     }
 
     // Badges are counts from the LIVE checks only (0 hides the badge).
@@ -74,7 +90,7 @@ struct DashboardSidebar: View {
     }
 
     private var unreachableCount: Int {
-        store.status.devices.value?.devices.filter { $0.reachability == .unreachable }.count ?? 0
+        store.status.devices.value?.pairedDevices.filter { $0.reachability == .unreachable }.count ?? 0
     }
 
     private var codexWaiting: Int {

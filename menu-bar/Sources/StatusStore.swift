@@ -51,7 +51,7 @@ final class StatusStore {
     /// Reopening within this window after a finished cycle reuses its result.
     static let reopenGap: TimeInterval = 5
     /// Older data is shown as "last known" rather than current.
-    static let staleAfter: TimeInterval = 75
+    nonisolated static let staleAfter: TimeInterval = 75
     /// `codex status` only reads local files, but Node start-up plus scanning
     /// ~/.codex/sessions for rollouts can take a few seconds on a busy Mac.
     static let codexTimeout: TimeInterval = 30

@@ -19,6 +19,7 @@ enum Copy {
 
     static let appName = "Agent Bridge"
     static let thisMac = "This Mac"
+    static let thisDevice = "This device"
     static let devicesSection = "Devices"
     static let codexSection = "Codex Inbox"
 
@@ -46,6 +47,7 @@ enum Copy {
     static let unknownStatus = "Unknown status"
     static let localNetwork = "Local network"
     static let internet = "Internet"
+    static func routeCount(_ count: Int) -> String { "\(count) routes" }
     static func latency(_ milliseconds: Int) -> String { "\(milliseconds) ms" }
     static func lastKnown(_ detail: String) -> String { "Last known: \(detail)" }
     static func moreDevices(_ count: Int) -> String {

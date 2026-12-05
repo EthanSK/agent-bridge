@@ -91,10 +91,20 @@ the menu and dashboard. Pairing, routing and CLI commands use the existing name.
 defaults write com.ethansk.agent-bridge DeviceDisplayNames -dict-add LabMac "Lab Mac"
 ```
 
-The bridge-only menu image comes from the [original Golden Gate artwork](https://github.com/EthanSK/AgentFlow/blob/7de80ecf/companions/youtube-bridge/artwork/MenuBarIcon.svg).
-The full-colour app icon uses the bridge scene from the same project's
-[Bay Day artwork](https://github.com/EthanSK/AgentFlow/blob/5257d7ff/companions/youtube-bridge/artwork/AppIcon.svg).
-The editable SVGs and their raster exports are in [`menu-bar/artwork`](menu-bar/artwork).
+The Devices page includes this Mac and its paired devices. When two configured
+routes are known to reach the same device, group them in the app by naming the
+primary route and its aliases. The dashboard shows both route checks. Existing
+route names still work from the CLI.
+
+```sh
+defaults write com.ethansk.agent-bridge DeviceRouteGroups -dict-add LabMac '(LabMacLAN)'
+```
+
+Agent Bridge stays in the menu bar while its window is open. The app icon also
+identifies it in Applications, where it can reopen the same window.
+
+The centred bridge artwork comes in a monochrome menu template and an indigo
+app icon. The editable SVGs and raster exports are in [`menu-bar/artwork`](menu-bar/artwork).
 
 ---
 

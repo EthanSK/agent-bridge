@@ -114,9 +114,22 @@ import Foundation
         precondition(items.first?.severity == .problem, "problems sort first")
 
         let rows = DeviceRowModel.rows(snapshot: snapshot, history: history)
-        precondition(rows.map(\.name) == ["Mac-mini", "Studio", "Desk", "Old-Mac"], "\(rows.map(\.name))")
+        precondition(rows.map(\.name) == ["Laptop", "Mac-mini", "Studio", "Desk", "Old-Mac"], "\(rows.map(\.name))")
         precondition(rows.last?.live == nil, "log-only device is marked as not paired, not offline")
-        precondition(!rows.contains { $0.name.lowercased() == "laptop" }, "this Mac isn't listed as a peer")
+        precondition(rows.first?.isLocal == true && rows.first?.name == "Laptop")
+        precondition(rows.filter(\.isLocal).count == 1, "this Mac has one stable row")
+        precondition(DeviceRowModel.rows(snapshot: nil, history: nil).first?.id == "local", "local row survives a missing probe")
+
+        let routes = [
+            DeviceSnapshot.Device(name: "OldDesk", reachability: .unreachable, transport: .localNetwork, latencyMs: nil),
+            DeviceSnapshot.Device(name: "Desk", reachability: .reachable, transport: .internet, latencyMs: 24),
+            DeviceSnapshot.Device(name: "Desk Backup", reachability: .unreachable, transport: .internet, latencyMs: nil),
+        ]
+        precondition(PairedDevice.group(routes, groups: [:]).count == 3)
+        let grouped = PairedDevice.group(routes, groups: ["Desk": ["OldDesk", "UnknownRoute"]])
+        precondition(grouped.map(\.name) == ["Desk", "Desk Backup"])
+        precondition(grouped.first?.routes.map(\.name) == ["Desk", "OldDesk"])
+        precondition(grouped.first?.reachability == .reachable)
 
         // MARK: Filters
         let sent = DashboardPresenter.messageEvents(history.events, scope: .sent, device: nil, search: "")
