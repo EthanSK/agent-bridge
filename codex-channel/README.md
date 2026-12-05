@@ -470,8 +470,8 @@ H Chat uses the local-only `agent-bridge control --notification-followup` protoc
 one JSON envelope on stdin containing the ordinary `desktop.submit` request for an exact
 existing thread, plus H Chat's `eventID` and `instance` UUIDs. No paired receiver exposes this
 mode. The desktop relay calls the running signed H Chat app's
-`notificationReply.authorizeBridgeSend` operation when it claims the send. H Chat validates
-its own live notification and the exact reply. The bridge checks that the grant names the same
-request, relay, recipient and exact payload and remains fresh. A missing or incompatible app
+`notificationReply.authorizeBridgeSend` operation first to review and again to claim the send.
+H Chat validates its own live notification and authorizes the message digest. The bridge checks
+that the grant names the same request, relay, recipient and exact payload and remains fresh. A missing or incompatible app
 cannot authorize the send. The reply and the standalone Bridge follow-up use the same relay
 implementation and retention policy.

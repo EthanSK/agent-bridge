@@ -62,7 +62,7 @@ test("a notification claim requires a live, exact H Chat grant", { skip: process
   const claimed = runLocalRelayCommand(f.base, f.token, "claim", { CODEX_THREAD_ID: f.record.relayId }, () => at);
   const grant = {
     eventID: notification.eventID, instance: notification.instance, bridgeRequestID: notification.requestId,
-    relayThreadID: f.record.relayId, threadID: f.record.threadId, message: f.prompt, sendBeforeWall: f.record.deadline / 1000,
+    relayThreadID: f.record.relayId, threadID: f.record.threadId, messageSHA256: digest(f.prompt), sendBeforeWall: f.record.deadline / 1000,
   };
   await authorizeNotificationRelay(f.base, record, "claim", async request => {
     assert.equal(request.operation, "notificationReply.authorizeBridgeSend");
@@ -73,7 +73,7 @@ test("a notification claim requires a live, exact H Chat grant", { skip: process
   assert.equal((await waitForNotificationGrant(f.base, claimed, "claim", () => at)).prompt, f.prompt);
   assert.equal(existsSync(f.base + ".claim-grant"), false);
   await authorizeNotificationRelay(f.base, record, "claim", async () => ({
-    state: "confirmed", result: { ...grant, message: "another reply" },
+    state: "confirmed", result: { ...grant, messageSHA256: digest("another reply") },
   }), () => at);
   await assert.rejects(waitForNotificationGrant(f.base, claimed, "claim", () => at), /No live authorization/);
   assert.equal(existsSync(f.base + ".denied"), true);

@@ -234,7 +234,7 @@ export async function authorizeNotificationRelay(base, record, stage, authorize,
   const grant = response?.result;
   if (response?.state !== "confirmed" || grant?.eventID !== eventID || grant.instance !== instance
       || grant.bridgeRequestID !== requestId || grant.relayThreadID !== record.relayId || grant.threadID !== record.threadId
-      || typeof grant.message !== "string" || hash(grant.message) !== record.promptHash
+      || grant.messageSHA256 !== record.promptHash
       || !Number.isFinite(grant.sendBeforeWall) || grant.sendBeforeWall * 1000 > record.deadline || now() >= grant.sendBeforeWall * 1000) {
     publishExclusiveFile(`${base}.denied`, "{}");
     return;
