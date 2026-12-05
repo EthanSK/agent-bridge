@@ -21,7 +21,7 @@ agent-bridge unpair <machine>                   # Remove a pairing
 
 ## Setup flow
 
-1. Run `agent-bridge setup` on each machine. It enables SSH, generates an ED25519 key pair, and displays a pairing screen with connection details (IP, port, token, public key).
+1. Run `agent-bridge setup` on each machine. It enables SSH, generates an ED25519 key pair, and displays a pairing screen with connection details (IP, port, token, public key). Setup recommends [key-only SSH](README.md#key-only-ssh-setup) and leaves the server authentication policy to its administrator.
 2. Share the pairing screen with the other machine's agent (e.g., photograph it and send the photo). The agent reads the image, extracts the details, and runs the pair command.
 3. For bidirectional access, run pair on both machines with each other's details.
 

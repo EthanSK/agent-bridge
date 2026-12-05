@@ -18,6 +18,15 @@ import { type MachineConfig } from './config.js';
 import { logDebug, logError, logInfo, logWarn } from './logger.js';
 import { writePathCache, type PathKind } from './pathCache.js';
 
+// Prevent password fallback and reuse of a pre-authenticated SSH connection.
+const SSH_KEY_ONLY_OPTIONS = [
+  '-o', 'PreferredAuthentications=publickey',
+  '-o', 'PubkeyAuthentication=yes',
+  '-o', 'PasswordAuthentication=no',
+  '-o', 'KbdInteractiveAuthentication=no',
+  '-o', 'ControlPath=none',
+];
+
 /** Timeout for the internet (Tailscale) attempt. */
 const INTERNET_CONNECT_TIMEOUT_S = 10;
 /** Timeout when using the LAN endpoint (no internet configured). */
@@ -81,6 +90,7 @@ export function buildSSHArgs(
     // default keys before trying the bridge key.
     '-i', identityFile,
     '-o', 'IdentitiesOnly=yes',
+    ...SSH_KEY_ONLY_OPTIONS,
     '-o', 'StrictHostKeyChecking=no',
     '-o', 'UserKnownHostsFile=/dev/null',
     '-o', 'BatchMode=yes',
@@ -591,6 +601,7 @@ export function buildSftpArgs(
     // IdentitiesOnly. SFTP bypasses the remote login shell entirely.
     '-i', identityFile,
     '-o', 'IdentitiesOnly=yes',
+    ...SSH_KEY_ONLY_OPTIONS,
     '-o', 'StrictHostKeyChecking=no',
     '-o', 'UserKnownHostsFile=/dev/null',
     '-o', 'BatchMode=yes',

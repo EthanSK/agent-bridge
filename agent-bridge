@@ -9,7 +9,17 @@ set -euo pipefail
 
 INVOKED_AS="$(basename "$0")"
 
-VERSION="4.14.1"
+VERSION="4.14.2"
+
+# Require a fresh public-key login even when ssh_config enables other methods
+# or points at a multiplexed connection authenticated by another client.
+SSH_KEY_ONLY_OPTIONS=(
+  -o PreferredAuthentications=publickey
+  -o PubkeyAuthentication=yes
+  -o PasswordAuthentication=no
+  -o KbdInteractiveAuthentication=no
+  -o ControlPath=none
+)
 
 # -- Colours (ANSI) ----------------------------------------------------------
 RED='\033[0;31m'
@@ -920,7 +930,7 @@ ssh_build_args_for() {
   local keypath
   keypath="$(cfg_identity_file "$machine")"
 
-  local args=("-o" "StrictHostKeyChecking=no" "-o" "UserKnownHostsFile=/dev/null" "-o" "ConnectTimeout=${timeout}" "-p" "$port")
+  local args=("${SSH_KEY_ONLY_OPTIONS[@]}" "-o" "StrictHostKeyChecking=no" "-o" "UserKnownHostsFile=/dev/null" "-o" "ConnectTimeout=${timeout}" "-p" "$port")
   if [ -n "$client_log" ]; then
     args+=("-E" "$client_log" "-o" "LogLevel=INFO")
   else
@@ -1075,7 +1085,7 @@ ssh_build_args() {
   port="$(cfg_get "$machine" port 2>/dev/null || printf '22')"
   keypath="$(cfg_identity_file "$machine")"
 
-  local args=("-o" "StrictHostKeyChecking=no" "-o" "UserKnownHostsFile=/dev/null" "-o" "LogLevel=ERROR" "-p" "$port")
+  local args=("${SSH_KEY_ONLY_OPTIONS[@]}" "-o" "StrictHostKeyChecking=no" "-o" "UserKnownHostsFile=/dev/null" "-o" "LogLevel=ERROR" "-p" "$port")
   if [ -n "$keypath" ] && [ "$keypath" != "(system default)" ]; then
     args+=("-i" "$keypath" "-o" "IdentitiesOnly=yes")
   fi
@@ -1194,6 +1204,36 @@ update_harness_instructions() {
 
 # -- Commands -----------------------------------------------------------------
 
+# Inspect the installed configuration before the existing SSH setup steps.
+# Older OpenSSH versions may require an administrator to run sshd -T.
+show_ssh_setup_requirements() {
+  local server_config="" auth=""
+  if command -v sshd >/dev/null 2>&1; then
+    server_config="$(sshd -G 2>/dev/null || sshd -T 2>/dev/null || true)"
+  elif [ -x /usr/sbin/sshd ]; then
+    server_config="$(/usr/sbin/sshd -G 2>/dev/null || /usr/sbin/sshd -T 2>/dev/null || true)"
+  fi
+  auth="$(printf '%s\n' "$server_config" | awk '
+    tolower($1) == "pubkeyauthentication" { key=tolower($2) }
+    tolower($1) == "passwordauthentication" { password=tolower($2) }
+    tolower($1) == "kbdinteractiveauthentication" { interactive=tolower($2) }
+    END {
+      if (password == "yes" || interactive == "yes") print (key == "no" ? "key-disabled-password-enabled" : "password-enabled")
+      else if (key == "no") print "key-disabled"
+      else if (key == "yes" && password == "no" && interactive == "no") print "key-only"
+    }')"
+  if [[ "$auth" == key-disabled* ]]; then
+    warn "SSH key sign-in is off. Enable PubkeyAuthentication before pairing."
+  fi
+  case "$auth" in
+    *password-enabled) warn "This SSH server allows password sign-in. Key-only SSH is recommended." ;;
+    key-only) ok "SSH server defaults allow keys and disable password sign-in." ;;
+    key-disabled) ;;
+    *) warn "Could not verify SSH server settings. Key-only SSH is recommended." ;;
+  esac
+  dim "Key-only setup: https://github.com/EthanSK/agent-bridge#key-only-ssh-setup"
+}
+
 cmd_setup() {
   local machine_name="" port="22"
 
@@ -1218,8 +1258,9 @@ cmd_setup() {
   printf "${BOLD}${CYAN}  +----------------------------------------------+${RESET}\n"
   printf '\n'
 
-  # Step 1: Check/enable SSH
+  # Show the recommended policy before the normal service setup.
   printf "${BOLD}  1. SSH Server${RESET}\n"
+  show_ssh_setup_requirements
   if is_macos; then
     local ssh_status
     ssh_status="$(sudo systemsetup -getremotelogin 2>/dev/null || printf 'unknown')"
@@ -1381,7 +1422,7 @@ cmd_setup() {
 
 cmd_setup_help() {
   printf 'Usage: agent-bridge setup [OPTIONS]\n\n'
-  printf 'Enables SSH, generates keys, and displays a pairing screen.\n'
+  printf 'Checks SSH settings, enables Remote Login on macOS if needed, and displays a pairing screen.\n'
   printf 'Run on each machine you want to bridge.\n\n'
   printf 'Options:\n'
   printf '  -n, --name <name>   Machine name (defaults to hostname)\n'
@@ -1618,7 +1659,7 @@ cmd_connect() {
     "$machine_name" "$user" "$try_host" "$chosen"
   printf '\n'
 
-  local args=("-o" "StrictHostKeyChecking=no" "-o" "UserKnownHostsFile=/dev/null" "-o" "LogLevel=ERROR" "-o" "ConnectTimeout=10" "-p" "$try_port")
+  local args=("${SSH_KEY_ONLY_OPTIONS[@]}" "-o" "StrictHostKeyChecking=no" "-o" "UserKnownHostsFile=/dev/null" "-o" "LogLevel=ERROR" "-o" "ConnectTimeout=10" "-p" "$try_port")
   if [ -n "$keypath" ] && [ "$keypath" != "(system default)" ]; then
     args+=("-i" "$keypath" "-o" "IdentitiesOnly=yes")
   fi
@@ -1714,7 +1755,7 @@ cmd_run() {
 
   # Capture client-side SSH diagnostics via -E so connection failures are
   # always visible even when stderr would be silent.
-  local args=("-o" "StrictHostKeyChecking=no" "-o" "UserKnownHostsFile=/dev/null" "-o" "ConnectTimeout=10" "-p" "$try_port" "-E" "$client_log" "-o" "LogLevel=INFO")
+  local args=("${SSH_KEY_ONLY_OPTIONS[@]}" "-o" "StrictHostKeyChecking=no" "-o" "UserKnownHostsFile=/dev/null" "-o" "ConnectTimeout=10" "-p" "$try_port" "-E" "$client_log" "-o" "LogLevel=INFO")
   if [ -n "$keypath" ] && [ "$keypath" != "(system default)" ]; then
     args+=("-i" "$keypath" "-o" "IdentitiesOnly=yes")
   fi
@@ -1856,7 +1897,7 @@ cmd_status() {
       path_label="LAN"; chosen="lan"
     fi
 
-    local args=("-o" "StrictHostKeyChecking=no" "-o" "UserKnownHostsFile=/dev/null" "-o" "LogLevel=ERROR" "-o" "ConnectTimeout=10" "-p" "$try_port")
+    local args=("${SSH_KEY_ONLY_OPTIONS[@]}" "-o" "StrictHostKeyChecking=no" "-o" "UserKnownHostsFile=/dev/null" "-o" "LogLevel=ERROR" "-o" "ConnectTimeout=10" "-p" "$try_port")
     if [ -n "$keypath" ] && [ "$keypath" != "(system default)" ]; then
       args+=("-i" "$keypath" "-o" "IdentitiesOnly=yes")
     fi
@@ -2383,7 +2424,7 @@ cmd_notify() {
   printf "${DIM}  Sending notification to %s (via %s)...${RESET}\n" "$machine_name" "$chosen"
   log_event info "cli.notify.start" "sending notification to $machine_name" "{\"machine\":\"$machine_name\",\"path\":\"$chosen\"}"
 
-  local args=("-o" "StrictHostKeyChecking=no" "-o" "UserKnownHostsFile=/dev/null" "-o" "ConnectTimeout=10" "-p" "$try_port" "-o" "LogLevel=ERROR")
+  local args=("${SSH_KEY_ONLY_OPTIONS[@]}" "-o" "StrictHostKeyChecking=no" "-o" "UserKnownHostsFile=/dev/null" "-o" "ConnectTimeout=10" "-p" "$try_port" "-o" "LogLevel=ERROR")
   if [ -n "$keypath" ] && [ "$keypath" != "(system default)" ]; then
     args+=("-i" "$keypath" "-o" "IdentitiesOnly=yes")
   fi
@@ -2589,7 +2630,7 @@ _learnings_remote_exec() {
   # the captured output of the eventual success.
   _learnings_ssh_once() {
     local h="$1" p="$2"
-    local args=("-o" "StrictHostKeyChecking=no" "-o" "UserKnownHostsFile=/dev/null" "-o" "ConnectTimeout=10" "-p" "$p" "-o" "LogLevel=ERROR")
+    local args=("${SSH_KEY_ONLY_OPTIONS[@]}" "-o" "StrictHostKeyChecking=no" "-o" "UserKnownHostsFile=/dev/null" "-o" "ConnectTimeout=10" "-p" "$p" "-o" "LogLevel=ERROR")
     if [ -n "$keypath" ] && [ "$keypath" != "(system default)" ]; then
       args+=("-i" "$keypath" "-o" "IdentitiesOnly=yes")
     fi

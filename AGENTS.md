@@ -84,7 +84,7 @@ For off-LAN access, use [Tailscale](https://tailscale.com) and point the paired 
 
 ### What setup does
 
-1. **Enables SSH** (Remote Login on macOS) if not already on
+1. **Checks SSH authentication** and recommends [key-only SSH](README.md#key-only-ssh-setup). On macOS it can enable Remote Login with local administrator approval. The administrator owns the server authentication policy.
 2. **Generates an ED25519 key pair** at `~/.agent-bridge/keys/`
 3. **Adds the public key** to `~/.ssh/authorized_keys`
 4. **Displays a pairing screen** with all connection details

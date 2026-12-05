@@ -379,6 +379,15 @@ export function buildSftpBatch(localFile, remoteTmp, remoteFinal) {
   return lines.join(EOL) + EOL;
 }
 
+// Shared with the vendored Codex control client. Open a fresh key-only session.
+export const SSH_KEY_ONLY_OPTIONS = Object.freeze([
+  "-o", "PreferredAuthentications=publickey",
+  "-o", "PubkeyAuthentication=yes",
+  "-o", "PasswordAuthentication=no",
+  "-o", "KbdInteractiveAuthentication=no",
+  "-o", "ControlPath=none",
+]);
+
 export function buildSftpArgs({ keyPath, user, host, port }) {
   return [
     // [OC-FIX-CODEX-XPLAT 2026-04-29] Match manual bridge SSH: force the
@@ -387,6 +396,7 @@ export function buildSftpArgs({ keyPath, user, host, port }) {
     keyPath,
     "-o",
     "IdentitiesOnly=yes",
+    ...SSH_KEY_ONLY_OPTIONS,
     "-o",
     "StrictHostKeyChecking=accept-new",
     "-o",
