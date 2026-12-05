@@ -25,7 +25,7 @@ Each entry looks like:
 **Date:** 2026-12-05
 **Trigger:** Make the macOS status rows open their dashboard details.
 **Finding:** A menu view replaces the standard item drawing and event handling. A standard AppKit menu item supplies native activation and accessibility, with a subtitle available starting at macOS 14.4.
-**Fix:** Use ordinary menu items with typed dashboard destinations. Grouped devices carry the route ID behind the label. Aggregate inbox rows focus their matching dashboard section.
+**Fix:** Use ordinary menu items with typed dashboard destinations. Grouped devices carry the route ID behind the label. Aggregate inbox rows focus their matching section. Use the same total waiting count for the inbox tile and menu row, including queued messages for unconnected targets.
 **Guard:** Dashboard logic tests capture row types, exact device routing, and repeated navigation to the same inbox section.
 
 ---

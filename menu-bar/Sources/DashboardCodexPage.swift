@@ -139,7 +139,7 @@ struct CodexPage: View {
             if let summary = store.status.codex.value {
                 Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 10) {
                     GridRow {
-                        StatTile(value: "\(summary.waiting)", caption: DashCopy.waitingForTasks)
+                        StatTile(value: "\(summary.totalWaiting)", caption: DashCopy.waitingForTasks)
                         StatTile(value: "\(summary.staged)", caption: DashCopy.beingDeliveredNow)
                     }
                     GridRow {
