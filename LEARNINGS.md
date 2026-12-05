@@ -26,7 +26,7 @@ Each entry looks like:
 **Trigger:** Sending a follow-up to an existing desktop Codex chat.
 **Symptom:** The Accessibility route stopped on the recipient's model picker. A headless resume could also encounter a Desktop writer and could not use Desktop host tools.
 **Fix:** Wake a new, empty, unpinned chat in the destination desktop and use its native send tool with the exact recipient and prompt. Verify the relay's actual Sol turn and consume an exclusive claim before calling native send. Keep the recipient's model picker, draft, sidebar and bindings out of the send path.
-**Guard:** Native acceptance can precede the recipient's saved item. Match the native delegation item to the exact source relay, recipient and decoded payload. A persisted item can belong to an already-running turn while its current tool call continues. For cleanup a Desktop-owned writer can outlive the relay turn, so the relay can use the native archive tool for itself after checking ownership.
+**Guard:** Native acceptance can precede the recipient's saved item. Match the native delegation item to the exact source relay, recipient and decoded payload. A persisted item can belong to an already-running turn while its current tool call continues. Keep completed Agent Bridge relay chats visible and unpinned. Claiming or expiring the private payload does not depend on the chat lifecycle.
 
 ---
 
