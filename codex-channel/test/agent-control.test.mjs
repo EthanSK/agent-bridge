@@ -343,19 +343,17 @@ test("desktop compose opens the verified bundle when Codex is closed but keyboar
 
 test("desktop submission uses native Send once, confirms the persisted turn, and verifies bottom pinning", async t => {
   const { env } = fixture(t);
-  const title = "GitHub repair";
   const prompt = "Verify this exact desktop prompt.";
   const pinId = randomUUID();
-  const baselineTurn = { id: "earlier", items: [] };
   let submissions = 0;
   let sectionMoves = 0;
-  let duplicate = false;
   const native = {
     async submitDraft(input, draft) {
       assert.equal(input.operation, "desktop.submit");
       submissions += 1;
       assert.deepEqual(draft, {
-        link: `codex://threads/${THREAD}`, threadTitle: title, prompt, model: "GPT-6.2 Sol", effort: "High", effortOrder: ["High"],
+        link: `codex://threads/new?${new URLSearchParams({ prompt })}`, threadTitle: null, prompt,
+        model: "GPT-6.2 Sol", effort: "High", effortOrder: ["High"],
       });
     },
   };
@@ -369,19 +367,17 @@ test("desktop submission uses native Send once, confirms the persisted turn, and
     async request(method, args) {
       switch (method) {
         case "model/list": return { data: [fixtureModel] };
-        case "thread/read": return { thread: { id: THREAD, name: title } };
         case "thread/list": {
           if (args.sectionId) {
             assert.equal(args.sortKey, "section_position");
             return { data: [{ id: OTHER_THREAD }, { id: THREAD }] };
           }
-          return { data: [{ id: THREAD, name: title }, ...(duplicate ? [{ id: OTHER_THREAD, name: title }] : [])] };
+          return { data: submissions === 0 ? [{ id: OTHER_THREAD }] : [{ id: THREAD, createdAt: Date.now() / 1000 }] };
         }
         case "thread/turns/list":
           assert.equal(args.threadId, THREAD);
-          return { data: submissions === 0 ? [baselineTurn] : [
+          return { data: [
             { id: "desktop-turn", items: [{ type: "userMessage", content: [{ type: "text", text: prompt }] }] },
-            baselineTurn,
           ] };
         case "threadSection/list": return { data: [{ id: pinId, name: "Pinned" }] };
         case "thread/section/move":
@@ -392,7 +388,7 @@ test("desktop submission uses native Send once, confirms the persisted turn, and
       }
     },
   }) };
-  const args = { threadId: THREAD, prompt, model: fixtureModel.id, effort: "high", pin: true };
+  const args = { prompt, model: fixtureModel.id, effort: "high" };
   const input = request("desktop.submit", args);
   const result = await dispatchCodex(input, options);
   assert.deepEqual(result.result, {
@@ -401,9 +397,31 @@ test("desktop submission uses native Send once, confirms the persisted turn, and
   assert.deepEqual(await dispatchCodex(input, options), result);
   assert.equal(submissions, 1);
   assert.equal(sectionMoves, 1);
-  duplicate = true;
-  assert.equal((await dispatchCodex(request("desktop.submit", args), options)).state, "conflict");
-  assert.equal(submissions, 1);
+});
+
+test("an existing desktop submission forwards the exact target and text without touching its composer or binding", async t => {
+  const { env } = fixture(t);
+  const prompt = "  Exact <opaque> follow-up & line \n";
+  const calls = [];
+  const native = { submitDraft() { assert.fail("existing sends must never use the composer"); } };
+  const options = { env, native, connect: async () => ({
+    async initialize() {},
+    async close() { calls.push("close"); },
+    async request() { assert.fail("only the relay owns its metadata operations"); },
+  }), async followup(input, { threadId, prompt: text, native: adapter, close }) {
+    assert.equal(threadId, THREAD);
+    assert.equal(text, prompt);
+    assert.equal(adapter, native);
+    calls.push(input.id);
+    await close();
+    return receipt(input.id, "confirmed", { threadId, delivery: "existingTurn" });
+  } };
+  const input = request("desktop.submit", { threadId: THREAD, prompt, model: "legacy", effort: "high", pin: true });
+  const result = await dispatchCodex(input, options);
+  assert.equal(result.state, "confirmed");
+  assert.deepEqual(await dispatchCodex(input, options), result);
+  assert.deepEqual(calls, [input.id, "close"]);
+  assert.equal(getBinding("legacy", { env }), null);
 });
 
 test("a new desktop chat omits the workspace unless the caller requested a project", async t => {
