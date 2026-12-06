@@ -1,5 +1,10 @@
 # Changelog
 
+## agent-bridge 4.17.3 — 2026-12-06
+
+- Show unknown pairing status until a complete device check succeeds, and show when some routes are omitted.
+- Open the route behind a grouped device warning.
+
 ## agent-bridge 4.17.2 — 2026-12-05
 
 - Resume an explicitly selected projectless new-chat draft when input interrupted submission. Verify the complete draft and its new-chat controls before pressing Send once.

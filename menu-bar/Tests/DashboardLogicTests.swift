@@ -115,10 +115,14 @@ import Foundation
 
         let rows = DeviceRowModel.rows(snapshot: snapshot, history: history)
         precondition(rows.map(\.name) == ["Laptop", "Mac-mini", "Studio", "Desk", "Old-Mac"], "\(rows.map(\.name))")
-        precondition(rows.last?.live == nil, "log-only device is marked as not paired, not offline")
+        precondition(rows.last?.live == nil && rows.last?.missingFromCompleteSnapshot == true,
+                     "a complete snapshot can confirm the log-only device is unpaired")
         precondition(rows.first?.isLocal == true && rows.first?.name == "Laptop")
         precondition(rows.filter(\.isLocal).count == 1, "this Mac has one stable row")
         precondition(DeviceRowModel.rows(snapshot: nil, history: nil).first?.id == "local", "local row survives a missing probe")
+        let waitingForProbe = DeviceRowModel.rows(snapshot: nil, history: history)
+        precondition(waitingForProbe.count > 1 && waitingForProbe.allSatisfy { !$0.missingFromCompleteSnapshot },
+                     "history alone cannot establish that a device is unpaired")
 
         let routes = [
             DeviceSnapshot.Device(name: "OldDesk", reachability: .unreachable, transport: .localNetwork, latencyMs: nil),
@@ -139,7 +143,8 @@ import Foundation
         precondition(deskWithHistory.live?.name == "Desk" && deskWithHistory.routes.map(\.name) == ["Desk"])
         let partialSnapshot = DeviceSnapshot(localName: snapshot.localName, devices: snapshot.devices, hiddenDeviceCount: 1)
         let partialRows = DeviceRowModel.rows(snapshot: partialSnapshot, history: history, groups: ["Desk": ["Old-Mac"]])
-        precondition(partialRows.last?.name == "Old-Mac", "a capped snapshot cannot establish that a route retired")
+        precondition(partialRows.last?.name == "Old-Mac" && partialRows.last?.missingFromCompleteSnapshot == false,
+                     "a capped snapshot cannot establish that a route retired")
 
         // MARK: Status menu navigation
         let status = StatusStore()

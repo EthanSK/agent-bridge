@@ -32,6 +32,7 @@ struct DeviceRowModel: Identifiable, Equatable {
     var routes: [DeviceSnapshot.Device] = []
     var retiredRoutes: [String] = []
     var isLocal = false
+    var missingFromCompleteSnapshot = false
 
     func matches(_ candidate: String) -> Bool {
         candidate.caseInsensitiveCompare(name) == .orderedSame || candidate.lowercased() == id
@@ -66,7 +67,8 @@ struct DeviceRowModel: Identifiable, Equatable {
         }
         var logOnly: [DeviceRowModel] = []
         for (key, deviceHistory) in history?.devices ?? [:] where !seen.contains(key) {
-            logOnly.append(DeviceRowModel(name: deviceHistory.displayName ?? key, live: nil, history: deviceHistory))
+            logOnly.append(DeviceRowModel(name: deviceHistory.displayName ?? key, live: nil, history: deviceHistory,
+                                          missingFromCompleteSnapshot: snapshot?.hiddenDeviceCount == 0))
         }
         logOnly.sort { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
         return rows + logOnly
@@ -86,10 +88,11 @@ struct DevicesPage: View {
 
     private var subtitle: String {
         let probe = store.status.devices
-        if let failure = probe.failure, probe.value != nil {
-            return DashCopy.lastKnownBecause(Copy.failureReason(failure))
-        }
-        return store.liveFreshness
+        let freshness = probe.failure.map { failure in
+            probe.value == nil ? store.liveFreshness : DashCopy.lastKnownBecause(Copy.failureReason(failure))
+        } ?? store.liveFreshness
+        guard let omitted = probe.value?.hiddenDeviceCount, omitted > 0 else { return freshness }
+        return freshness + " · " + Copy.moreRoutes(omitted)
     }
 
     private var rows: [DeviceRowModel] {
@@ -166,17 +169,23 @@ struct DevicesPage: View {
     }
 
     /// Live state words + symbol. Grey and "Last known" when not current;
-    /// "Not paired now" for log-only rows (never shown as "offline").
+    /// Log-only rows require a complete, current check before claiming they are unpaired.
     private func liveStatus(_ row: DeviceRowModel, route: DeviceSnapshot.Device? = nil) -> some View {
         if row.isLocal { return StatusLabel(Copy.thisDevice, symbol: "desktopcomputer", tone: .neutral) }
         guard let device = route ?? row.live else {
-            return StatusLabel(DashCopy.notInPairedList, symbol: "clock.arrow.circlepath", tone: .muted)
+            return StatusLabel(missingStatus(confirmed: row.missingFromCompleteSnapshot),
+                               symbol: "clock.arrow.circlepath", tone: .muted)
         }
         let label = DashboardPresenter.reachability(device.reachability)
         if isStale() {
             return StatusLabel(Copy.lastKnown(label.step), symbol: label.symbol, tone: .muted)
         }
         return StatusLabel(label)
+    }
+
+    private func missingStatus(confirmed: Bool) -> String {
+        if confirmed && !isStale() { return DashCopy.notInPairedList }
+        return store.status.devices.inFlight ? Copy.checkingDevices : Copy.unknownStatus
     }
 
     private func connection(_ row: DeviceRowModel, route: DeviceSnapshot.Device? = nil) -> String? {
@@ -233,7 +242,7 @@ struct DevicesPage: View {
                                         .tag(member.name)
                                 }
                                 ForEach(row.retiredRoutes, id: \.self) { name in
-                                    Text("\(name) · \(DashCopy.notInPairedList)").tag(name)
+                                    Text("\(name) · \(missingStatus(confirmed: true))").tag(name)
                                 }
                             }
                         }
@@ -268,7 +277,11 @@ struct DevicesPage: View {
                 FactRow(DashCopy.checked,
                         store.status.devices.valueAt.map { MenuPresenter.relative($0, now: store.now) } ?? Copy.notCheckedYet)
             } else {
-                Text(isRetiredRoute ? DashCopy.retiredRouteDetail : DashCopy.notInPairedListDetail)
+                let confirmed = isRetiredRoute || row.missingFromCompleteSnapshot
+                let detail = confirmed && !isStale()
+                    ? (isRetiredRoute ? DashCopy.retiredRouteDetail : DashCopy.notInPairedListDetail)
+                    : missingStatus(confirmed: confirmed)
+                Text(detail)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
