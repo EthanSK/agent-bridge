@@ -337,17 +337,18 @@ enum DashboardPresenter {
             let lastKnown = devices.failure != nil || devices.valueAt.map { now.timeIntervalSince($0) > StatusStore.staleAfter } == true
             for device in snapshot.pairedDevices {
                 let displayName = DeviceLabels.current.displayName(for: device.name)
+                let routeName = device.preferredRoute?.name ?? device.name
                 switch device.reachability {
                 case .unreachable:
                     items.append(.init(id: "device-\(device.name)", severity: .problem,
                                        title: D.attentionUnreachable(displayName),
                                        detail: lastKnown ? D.attentionLastKnown : D.attentionLiveCheck,
-                                       destination: .devices, device: device.name))
+                                       destination: .devices, device: routeName))
                 case .error:
                     items.append(.init(id: "device-\(device.name)", severity: .warning,
                                        title: D.attentionCouldNotCheck(displayName),
                                        detail: lastKnown ? D.attentionLastKnown : D.attentionCouldNotCheckDetail,
-                                       destination: .devices, device: device.name))
+                                       destination: .devices, device: routeName))
                 case .reachable, .unknown:
                     break
                 }

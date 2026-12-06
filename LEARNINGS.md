@@ -22,6 +22,14 @@ Each entry looks like:
 ## Entries
 
 ---
+**Date:** 2026-12-06
+**Trigger:** Final UX review of the Agent Bridge dashboard.
+**Symptom:** A log-only row said “Not paired now” while the first device check was still running, after a failed check, or when the snapshot omitted routes.
+**Root cause:** The Devices view equated an absent route in its snapshot with confirmed absence from a complete current list.
+**Fix:** Keep a separate indication of absence from a complete snapshot. Require current probe data before claiming a route is unpaired, and report omitted routes in the Devices subtitle.
+**Guard:** Dashboard logic tests cover missing, complete, and capped device snapshots.
+
+---
 **Date:** 2026-12-05
 **Trigger:** New desktop chat preparation stopped after Codex received the draft and macOS received live input.
 **Fix:** An explicit resume can press the scoped native Send button on the original projectless new-chat form, after verifying its full draft and live controls. No second deep link or unconditional Return is needed. Verify the saved matching turn independently.
