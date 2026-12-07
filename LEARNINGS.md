@@ -22,6 +22,15 @@ Each entry looks like:
 ## Entries
 
 ---
+**Date:** 2026-12-07
+**Trigger:** Package Agent Bridge as a normal updating macOS app.
+**Symptom:** A recent dashboard could coexist with an old source-backed messaging service. The first package check also found a missing vendor module, and copying `command -v node` selected a shell shim.
+**Root cause:** The dashboard, CLI and MCP installation had independent owners. A self-contained package needs the actual Node executable and every relative runtime dependency.
+**Fix:** Release 4.18.0 bundles the messaging runtime, Node resolved through `process.execPath`, `mcp-server/vendor` and shared `lib` beside the CLI. Stable installed-app wrappers own future host launches. Sparkle owns package updates; packaged MCP children skip the source-checkout probe. Source commit eb7d733.
+**Guard:** `scripts/check-macos-package.mjs` initializes the actual packaged MCP with a temporary home and no system Node on PATH. Strict Developer ID verification, Apple notarization and public archive/feed signature checks qualified release run 47870086039. Preserve active agent processes until their normal restart; replacing files does not replace their already-loaded code.
+
+
+---
 **Date:** 2026-12-06
 **Trigger:** Final UX review of the Agent Bridge dashboard.
 **Symptom:** A log-only row said “Not paired now” while the first device check was still running, after a failed check, or when the snapshot omitted routes.
