@@ -50,6 +50,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private var deviceItems: [NSMenuItem] = []
     private var codexItems: [NSMenuItem] = []
     private let refreshItem = NSMenuItem(title: Copy.refresh, action: nil, keyEquivalent: "r")
+    private let updatesItem = NSMenuItem(title: "Check for Updates…", action: nil, keyEquivalent: "")
     private let logsItem = NSMenuItem(title: Copy.showLogs, action: nil, keyEquivalent: "")
     private let loginItem = NSMenuItem(title: Copy.openAtLogin, action: nil, keyEquivalent: "")
     private let quitItem = NSMenuItem(title: Copy.quit(AppIdentity.name()), action: nil, keyEquivalent: "q")
@@ -113,6 +114,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         return nil
     }
 
+    @objc private func checkForUpdates(_ sender: Any?) {
+        AppUpdater.check(sender)
+    }
+
     private func buildMenu() {
         // System commands are enabled from their current state.
         menu.autoenablesItems = false
@@ -137,6 +142,11 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         refreshItem.action = #selector(refreshNow(_:))
         refreshItem.keyEquivalentModifierMask = [.command]
         menu.addItem(refreshItem)
+
+        updatesItem.target = self
+        updatesItem.action = #selector(checkForUpdates(_:))
+        updatesItem.isEnabled = AppUpdater.isAvailable
+        menu.addItem(updatesItem)
 
         logsItem.target = self
         logsItem.action = #selector(showLogs(_:))

@@ -64,6 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var dashboard: DashboardWindowController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        AppUpdater.start()
         // One StatusStore feeds both the menu and the window, so they never
         // disagree and never probe twice.
         let store = StatusStore()

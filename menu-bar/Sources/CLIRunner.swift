@@ -112,6 +112,10 @@ enum CLILocator {
             let url = URL(fileURLWithPath: override)
             if isRunnableFile(url) { return url }
         }
+        if let resources = Bundle.main.resourceURL {
+            let packaged = resources.appendingPathComponent("bin/agent-bridge")
+            if isRunnableFile(packaged) { return packaged }
+        }
         for directory in searchDirectories(environment: environment, home: home) {
             let candidate = URL(fileURLWithPath: directory, isDirectory: true)
                 .appendingPathComponent(executableName)
@@ -130,8 +134,8 @@ enum CLILocator {
     /// so the device view keeps working even when the installed CLI is older
     /// (no `--json`) or newer than the app. `status` only needs the bridge
     /// config, `ssh` and `perl`, so a copy outside the checkout works. The
-    /// Codex inbox probe still uses the installed CLI, because `codex status`
-    /// has to find the installed codex-channel runtime next to it.
+    /// Codex inbox probe uses the packaged CLI in release apps, otherwise the
+    /// installed CLI, so `codex status` can find its matching runtime. — GPT-6.1 Sol
     /// Returns nil for a bare `swiftc` build with no bundle.
     static func bundledStatusProbe() -> URL? {
         guard let url = Bundle.main.url(forResource: bundledStatusProbeName, withExtension: nil),

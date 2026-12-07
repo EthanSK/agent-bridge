@@ -26,3 +26,20 @@ After changing a shared `openclaw-channel` module that `codex-channel` vendors, 
 - For changes to long-running parts (watchers, leases, heartbeats, the chime daemon or periodic updates), check that exactly one instance holds the lease afterwards and that nothing keeps spawning or logging repeatedly. The chime steps are under “Stale chime daemon” in [AGENTS.md](AGENTS.md).
 
 Report which suites ran, what was checked live, and which harnesses or paired machines were not exercised.
+
+## Packaged macOS release
+
+After `npm ci --prefix mcp-server && npm run build --prefix mcp-server`, build
+with `AGENT_BRIDGE_SPARKLE_DIR` pointing at the official Sparkle 2.10.1 SDK,
+then run `bash scripts/package-macos-runtime.sh <built-app>` and
+`node scripts/check-macos-package.mjs <built-app>`. The package check uses a
+temporary home, no system Node on PATH and an MCP initialization request. It
+must prove both bundled CLI and messaging versions match before signing.
+No live pairing, message delivery or service restart is involved.
+
+The macOS release workflow uses the generated `scripts/prepare-hosted-signing.sh`.
+Its canonical source and hash are recorded in that file. Release credentials
+are repository Actions secrets, never files in this checkout. The release
+must pass Developer ID verification, Apple notarization, stapling and Sparkle
+archive signing. Verify the public ZIP and feed before installing it; a local
+build is not a qualified published update.

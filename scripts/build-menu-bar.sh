@@ -24,8 +24,15 @@ resources="$contents/Resources"
 mkdir -p "$contents/MacOS" "$resources"
 
 cp "$root/menu-bar/Info.plist" "$contents/Info.plist"
+version="$(/usr/bin/plutil -extract version raw -o - "$root/mcp-server/package.json")"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" "$contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $version" "$contents/Info.plist"
 minimum="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$contents/Info.plist")"
-xcrun swiftc -swift-version 5 -O -target "$(uname -m)-apple-macos$minimum" \
+compiler_arguments=(-swift-version 5 -O -target "$(uname -m)-apple-macos$minimum")
+if [ -n "${AGENT_BRIDGE_SPARKLE_DIR:-}" ]; then
+  compiler_arguments+=( -F "$AGENT_BRIDGE_SPARKLE_DIR" -framework Sparkle -Xlinker -rpath -Xlinker @executable_path/../Frameworks)
+fi
+xcrun swiftc "${compiler_arguments[@]}" \
   -framework AppKit -framework ServiceManagement \
   "$root"/menu-bar/Sources/*.swift -o "$contents/MacOS/AgentBridge"
 
@@ -43,6 +50,11 @@ cp "$root/menu-bar/artwork/MenuBarIcon.png" "$resources/MenuBarIcon.png"
 # Keep probes compatible even if the user updates the CLI or receiver separately.
 cp "$root/agent-bridge" "$resources/agent-bridge-status"
 cp "$root/LICENSE" "$root/LICENSING.md" "$resources/"
+
+if [ -n "${AGENT_BRIDGE_SPARKLE_DIR:-}" ]; then
+  mkdir -p "$contents/Frameworks"
+  ditto "$AGENT_BRIDGE_SPARKLE_DIR/Sparkle.framework" "$contents/Frameworks/Sparkle.framework"
+fi
 
 plutil -lint "$contents/Info.plist" >/dev/null
 codesign --sign "${AGENT_BRIDGE_APP_SIGN_IDENTITY:--}" "$stage/$app_name"
