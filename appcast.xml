@@ -1,0 +1,15 @@
+<?xml version="1.0" standalone="yes"?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>Agent Bridge</title>
+        <item>
+            <title>4.18.0</title>
+            <pubDate>Mon, 07 Dec 2026 16:49:36 +0000</pubDate>
+            <sparkle:version>4.18.0</sparkle:version>
+            <sparkle:shortVersionString>4.18.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>13.5</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/EthanSK/agent-bridge/releases/download/v4.18.0/Agent-Bridge-v4.18.0-macos-arm64.zip" length="52487518" type="application/octet-stream" sparkle:edSignature="5cpnGVAoYcImaIKuvCZZOkuaNoyBdxwt+NuRx1WZXoO0MelEAYaq0VzU2zv4Dat3jkQTNJiue7UxcHMBnLziAw=="/>
+        </item>
+    </channel>
+</rss>
