@@ -6,4 +6,4 @@
  * openclaw-channel/test/version-parity.test.js and
  * codex-channel/test/version-parity.test.mjs.
  */
-export const CHANNEL_VERSION = "4.17.3";
+export const CHANNEL_VERSION = "4.17.4";

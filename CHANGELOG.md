@@ -1,5 +1,9 @@
 # Changelog
 
+## agent-bridge 4.17.4 — 2026-12-07
+
+- Bound the emergency exit log and keep ordinary exit summaries in the regular Bridge log. Preserve a separate copy of oversized history from older builds.
+
 ## agent-bridge 4.17.3 — 2026-12-06
 
 - Show unknown pairing status until a complete device check succeeds, and show when some routes are omitted.
