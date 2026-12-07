@@ -1,0 +1,72 @@
+name: macOS release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: macos-release
+  cancel-in-progress: false
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      needed: ${{ steps.check.outputs.needed }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./mcp-server/package.json').version")
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo 'needed=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'needed=true' >> "$GITHUB_OUTPUT"
+          fi
+  release:
+    needs: version
+    if: needs.version.outputs.needed == 'true'
+    permissions:
+      contents: write
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: mcp-server/package-lock.json
+      - name: Build and test messaging service
+        run: |
+          test "$(uname -m)" = arm64
+          npm ci --prefix mcp-server
+          npm run build --prefix mcp-server
+          npm test --prefix mcp-server
+          npm test --prefix codex-channel
+          node --test openclaw-channel/test/*.test.js chime/test/*.test.mjs
+          for test in test/cli-*.sh; do bash "$test"; done
+      - name: Download updater tools
+        run: bash scripts/prepare-app-release.sh tools
+      - name: Prepare release credentials
+        env:
+          APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          SPARKLE_ED25519_PRIVATE_KEY: ${{ secrets.SPARKLE_ED25519_PRIVATE_KEY }}
+          SPARKLE_ACCOUNT: agent-bridge-release
+        run: bash scripts/prepare-hosted-signing.sh
+      - name: Build, sign and notarize app
+        run: bash scripts/prepare-app-release.sh package
+      - name: Publish release and update feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/prepare-app-release.sh publish
+      - name: Remove signing credentials
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/release-signing.keychain-db" || true
+          rm -f "$RUNNER_TEMP/release-identity.p12" "$RUNNER_TEMP/release-sparkle-key"

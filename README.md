@@ -61,6 +61,26 @@ agent-bridge is designed for people to use, but first-time setup still depends o
 
 ## Agent Bridge for macOS
 
+The macOS release is a single Apple silicon app for macOS 13.5 or later. It
+contains the CLI, Node and messaging plugin. **Check for Updates…** and automatic
+Sparkle checks update that package together. Agent sessions already running
+keep their current messaging process until their next normal launch.
+
+Download the signed and notarized ZIP from [GitHub Releases](https://github.com/EthanSK/agent-bridge/releases).
+Release signing is configured through repository Actions secrets. A push to
+`main` with a new version builds, signs, notarizes and publishes the app and
+its signed update feed on a GitHub-hosted Mac. Existing release bytes are
+never replaced. A manual workflow run can retry an unpublished version.
+
+The packaged app does not use the older Git-checkout update probe or install
+a periodic source updater. Source installations and other platforms retain
+their existing update route. Downloading the app alone does not silently
+change agent-host configuration; point each intended MCP host at
+`Agent Bridge.app/Contents/Resources/bin/agent-bridge-mcp` and use
+`Contents/Resources/runtime/mcp-server` as Claude Code's plugin directory.
+The CLI is `Contents/Resources/bin/agent-bridge`. These paths stay stable
+when Sparkle replaces the installed app.
+
 The menu bar gives you a quick look at paired devices and the local Codex inbox.
 Click the **Agent Bridge** name and version at the top of the menu, or open
 **Agent Bridge** from Applications, to see device details, delivery and command
@@ -73,7 +93,7 @@ the transfer. Later processing on that peer appears only when it is recorded
 locally. Older command records may have no outcome. The app displays recorded
 activity without revealing command text, output or message contents.
 
-Build the optional macOS 13+ app with Xcode Command Line Tools from this checkout:
+Build the optional macOS 13.5+ app with Xcode Command Line Tools from this checkout:
 
 ```sh
 bash scripts/build-menu-bar.sh ./build.noindex/menu-bar

@@ -1,5 +1,11 @@
 # Changelog
 
+## agent-bridge 4.18.0 — 2026-12-07
+
+- Package the macOS app, CLI, Node and messaging plugin together, with signed automatic updates and Check for Updates.
+- Add a GitHub-hosted macOS release workflow with Developer ID signing, Apple notarization and an immutable release/update feed.
+- Keep active agent sessions running while future launches use the installed package.
+
 ## agent-bridge 4.17.4 — 2026-12-07
 
 - Bound the emergency exit log and keep ordinary exit summaries in the regular Bridge log. Preserve a separate copy of oversized history from older builds.
