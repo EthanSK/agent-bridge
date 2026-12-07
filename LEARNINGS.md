@@ -474,3 +474,7 @@ Commit fa3fda726d391e5d4a31b610d7726f7e21445315 passed build and deployment in r
 **Symptom:** Codex can have no queued messages in bound tasks while unbound inboxes still contain messages. A retained dead-letter count also outlives the failure that created it.
 **Guard:** The Agent Bridge menu includes unbound messages in its waiting count. Earlier failures alone do not mark current delivery as needing attention. The Swift presentation fixture covers both cases. The app uses its own packaged copy of the core read-only device probe and reads Codex status from the installed CLI, so updating the menu app does not replace or restart the live receiver.
 ---
+
+### Keep direct exit breadcrumbs bounded
+
+The exit breadcrumb writer is intentionally independent from the regular log. Any new direct append must use the same bounded writer. Keep the routine process-exit summary in the rotating structured log, and use the independent file for failure and shutdown evidence that could otherwise disappear with stdio.

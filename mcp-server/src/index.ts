@@ -77,7 +77,7 @@ import { STARTUP_PPID } from './bootstrap-ppid.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { spawn } from 'node:child_process';
-import { appendFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -96,6 +96,7 @@ import { registerTools } from './tools.js';
 import { startWatcher, stopWatcher, replayUndeliveredMessages, registerAliveSignals, subscribeToPromotion, recordHarnessAck, getChannelHealthSnapshot } from './watcher.js';
 import { logInfo, logError, logWarn } from './logger.js';
 import { logEvent } from './log.js';
+import { appendExitLog, rotateExitLog } from './exit-log.js';
 import { formatRelayScaffold } from './relay-notice.js';
 import { storeRelayExpandMessage } from './relay-expand-store.js';
 // Lazy Codex discovery helpers ONLY (no static codex-channel dependency —
@@ -119,6 +120,9 @@ const VERSION = MCP_SERVER_VERSION;
 // a durable log file so post-mortem evidence survives even when the harness's
 // stderr pipe is gone. Rotate when ~5 MiB to bound disk use; identical pattern
 // to the Telegram channel plugin's Patch B.
+const EXIT_LOG_FILE = join(LOGS_DIR, 'mcp-server-sync-exit.log');
+rotateExitLog(EXIT_LOG_FILE);
+
 const STDERR_LOG_FILE = join(LOGS_DIR, 'mcp-server-stderr.log');
 try {
   mkdirSync(LOGS_DIR, { recursive: true, mode: 0o700 });
@@ -427,26 +431,6 @@ function compareSemver(a: string, b: string): number | null {
                   },
                 });
               } catch { /* best-effort */ }
-              // Compatibility breadcrumb so existing post-mortem tooling
-              // still finds the historical 3.7.0 marker. Note the suffix
-              // changed from `_exit` to `_standby` to make the new
-              // behaviour searchable.
-              try {
-                mkdirSync(LOGS_DIR, { recursive: true, mode: 0o700 });
-                appendFileSync(
-                  join(LOGS_DIR, 'mcp-server-sync-exit.log'),
-                  JSON.stringify({
-                    ts: new Date().toISOString(),
-                    event: 'patch_f.backoff_standby',
-                    pid: process.pid,
-                    ppid: process.ppid,
-                    holder,
-                    age_ms: Date.now() - updatedAt,
-                    peer_version: peerVersion,
-                    our_version: MCP_SERVER_VERSION,
-                  }) + '\n',
-                );
-              } catch { /* best-effort */ }
               // Fall through to main(). DO NOT call process.exit() here.
             }
           }
@@ -482,25 +466,7 @@ function isBrokenPipe(err: unknown): boolean {
 }
 
 function syncExitBreadcrumb(event: string, context: Record<string, unknown> = {}): void {
-  // Last-ditch post-mortem breadcrumb. This intentionally bypasses logger.ts
-  // and log.ts so a transport/logger failure cannot hide the exact death path.
-  try {
-    mkdirSync(LOGS_DIR, { recursive: true, mode: 0o700 });
-    appendFileSync(
-      join(LOGS_DIR, 'mcp-server-sync-exit.log'),
-      JSON.stringify({
-        ts: new Date().toISOString(),
-        event,
-        pid: process.pid,
-        ppid: process.ppid,
-        uptime_ms: Math.floor(process.uptime() * 1000),
-        ...context,
-      }) + '\n',
-    );
-  } catch {
-    // No stdout/stderr fallback here: this path is specifically for broken
-    // stdio/logging scenarios, and breadcrumbs must never affect liveness.
-  }
+  appendExitLog(EXIT_LOG_FILE, event, context);
 }
 
 let fatalTransportExitStarted = false;
@@ -626,23 +592,12 @@ function writeEpitaph(triggerEvent: string): void {
       context: epitaphContext,
     });
   } catch { /* best-effort — epitaph must never throw */ }
-  // Also breadcrumb-log so post-mortem tooling has it on disk even if
-  // logEvent's filesystem path is wedged.
-  try {
-    syncExitBreadcrumb('auto_update_runner.epitaph', {
-      version: MCP_SERVER_VERSION,
-      kill_reason: epitaphKillReason,
-      kill_initiator_pid: epitaphKillInitiatorPid,
-      last_tool_call_ts: epitaphLastToolCallTs,
-      lease_state: epitaphLeaseState,
-      watcher_started: epitaphWatcherStarted,
-      trigger: triggerEvent,
-    });
-  } catch { /* best-effort */ }
 }
 
 process.on('exit', (code) => {
-  syncExitBreadcrumb('process.exit_event', { code });
+  if (code !== 0) {
+    syncExitBreadcrumb('process.exit_event', { code, kill_reason: epitaphKillReason });
+  }
   writeEpitaph(`process.exit_event(code=${code})`);
 });
 
