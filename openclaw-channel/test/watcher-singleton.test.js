@@ -1,3 +1,4 @@
+// Run with node --test to exercise OpenClaw watcher registration without a live gateway. — GPT-6.3 Astra
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -45,6 +46,25 @@ test("startOrReuseWatcher reuses an identical watcher instead of starting twice"
   assert.equal(indexTesting.startOrReuseWatcher(args), "reused");
   assert.equal(starts, 1);
   assert.equal(stops, 0);
+});
+
+test("plugin replacement refreshes the dispatch handler without a second watcher", async () => {
+  let dispatch;
+  const args = {
+    processState: {}, agentId: "main", inboxRoot: "/tmp/inbox",
+    targets: { default: {} }, log: { info() {} },
+    start(handler) {
+      assert.equal(dispatch, undefined);
+      dispatch = handler;
+      return () => assert.fail("same configuration must keep the lease");
+    },
+  };
+  const register = (onMessage) => indexTesting.startOrReuseWatcher({ ...args, onMessage });
+  assert.equal(register(async () => "first"), "started");
+  const first = dispatch();
+  assert.equal(register((msg, ctx) => [msg.id, ctx.target]), "reused");
+  assert.equal(await first, "first");
+  assert.deepEqual(await dispatch({ id: "next" }, { target: "default" }), ["next", "default"]);
 });
 
 test("startOrReuseWatcher restarts when watcher config changes", () => {

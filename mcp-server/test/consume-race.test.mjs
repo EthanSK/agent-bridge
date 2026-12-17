@@ -8,8 +8,8 @@
  *
  *   1. push    — file moves to `.pending-ack/<target>/` + sidecar meta
  *   2. tick    — every 2 s (in-process: every poll cycle)
- *      - early-defer (5 s + alive-evidence + still own lease) → finalize
- *      - safety-net (180 s + no alive-evidence) → re-inject for retry
+ *      - exact channel input or matching reply → finalize
+ *      - safety-net (180 s without receipt) → re-inject for retry
  *      - retry cap (1) → move to `.failed/.exhausted/`
  *   3. handover — files older than 30 s in `.pending-ack/` are recovered by
  *                 the new lease holder's `replayUndeliveredMessages`
@@ -42,6 +42,7 @@ import { randomUUID } from 'node:crypto';
 const sandbox = mkdtempSync(join(tmpdir(), 'ab-consume-race-'));
 mkdirSync(join(sandbox, '.agent-bridge'), { recursive: true });
 process.env.HOME = sandbox;
+process.env.CLAUDE_CONFIG_DIR = join(sandbox, '.claude');
 process.env.USERPROFILE = sandbox; // Node's os.homedir() reads USERPROFILE on Windows, not HOME
 process.env.AGENT_BRIDGE_MACHINE_NAME = 'TestMachine';
 process.env.AGENT_BRIDGE_DISABLE_ORPHAN_WATCHDOG = '1';
@@ -195,8 +196,8 @@ test('A. notification resolves but harness silently drops; file re-injected afte
   for (const f of readdirSync(inboxDir)) try { rmSync(join(inboxDir, f)); } catch {}
 });
 
-// ── Case B: notification succeeds + alive-evidence within 5s → archive ──────
-test('B. early-defer finalize: alive-evidence within 5s archives + marks delivered', { timeout: 30_000 }, async () => {
+// ── Case B: unrelated traffic cannot acknowledge an input ──────
+test('B. only the matching reply confirms the push, not unrelated activity', { timeout: 30_000 }, async () => {
   watcher._resetPendingDeliveriesForTesting();
   for (const f of readdirSync(inboxDir)) try { rmSync(join(inboxDir, f)); } catch {}
   if (existsSync(pendingAckDir)) for (const f of readdirSync(pendingAckDir)) try { rmSync(join(pendingAckDir, f)); } catch {}
@@ -224,8 +225,7 @@ test('B. early-defer finalize: alive-evidence within 5s archives + marks deliver
   }
   assert.ok(staged, 'file should be staged into pending-ack/');
 
-  // Bump tool-call counter so isHarnessAliveSincePush returns TRUE for the
-  // staged entry.
+  // Simulate an unrelated tool call while the input is pending.
   toolCalls = 1;
 
   // Doctor pushedAt back by 5.5s so the early-defer window has elapsed.
@@ -235,7 +235,12 @@ test('B. early-defer finalize: alive-evidence within 5s archives + marks deliver
 
   watcher._processPendingDeliveriesForTesting();
 
-  assert.ok(archiveContains(msg.id), 'expected file to be archived after early-defer + alive');
+  assert.ok(!archiveContains(msg.id));
+  watcher.acknowledgeReply(msg.id, 'WrongSender', msg.fromTarget);
+  watcher.acknowledgeReply(msg.id, msg.from, 'claude-code/different');
+  assert.equal(deliveredLedgerHas(msg.id), false);
+  watcher.acknowledgeReply(msg.id, msg.from, msg.fromTarget);
+  assert.ok(archiveContains(msg.id));
   assert.ok(deliveredLedgerHas(msg.id), 'expected .delivered ledger to record the msg id');
   assert.ok(!listAck().includes(`${msg.id}.json`), 'pending-ack/ should no longer hold the file');
 
@@ -344,7 +349,7 @@ test('E. handover replay: files in .pending-ack/ older than 30s are re-injected 
   });
 
   // Simulate handover: write a stale file directly into .pending-ack/ as if
-  // the previous lease holder had staged it. Include retries=2 in the sidecar
+  // the previous lease holder had staged it. Include the initial push in the sidecar
   // so replay proves it does not reset the retry cap across lease handover.
   mkdirSync(pendingAckDir, { recursive: true });
   const id = `msg-${randomUUID()}`;
@@ -359,7 +364,7 @@ test('E. handover replay: files in .pending-ack/ older than 30s are re-injected 
     id,
     fileName: `${id}.json`,
     pushedAt: Date.now() - 61_000,
-    retries: 2,
+    retries: 0,
     target: 'claude-code',
   }, null, 2), { mode: 0o600 });
   // Backdate mtime to 31s ago via fs.utimesSync.
@@ -398,7 +403,7 @@ test('E. handover replay: files in .pending-ack/ older than 30s are re-injected 
   assert.equal(deliveredNow, false, 'handover replay must not mark delivered optimistically');
   const entry = watcher._getPendingDeliveriesForTesting().find((p) => p.id === id);
   assert.ok(entry, 'replayed handover file should have a pending entry');
-  assert.equal(entry.retries, 2, 'handover replay must preserve sidecar retry count');
+  assert.equal(entry.retries, 1, 'handover must spend the one retry');
 
   // The file should be back at the pending-ack path after replay re-injects it
   // and the callback success re-stages it through the hybrid AC flow.
@@ -539,8 +544,8 @@ test('G. retry-persistence: re-inject → re-stage twice lands the file in .fail
   watcher._resetPendingDeliveriesForTesting();
 });
 
-// ── Case H: later successful push is alive-evidence for no-tool replies ─────
-test('H. later successful channel push finalizes older pending entry without tool-call evidence', { timeout: 40_000 }, async () => {
+// ── Case H: do not infer receipt from later pushes ─────
+test('H. a later successful push does not confirm an earlier message', { timeout: 40_000 }, async () => {
   watcher._resetPendingDeliveriesForTesting();
   for (const f of readdirSync(inboxDir)) try { rmSync(join(inboxDir, f)); } catch {}
   if (existsSync(pendingAckDir)) for (const f of readdirSync(pendingAckDir)) try { rmSync(join(pendingAckDir, f)); } catch {}
@@ -586,10 +591,10 @@ test('H. later successful channel push finalizes older pending entry without too
   watcher._processPendingDeliveriesForTesting();
 
   assert.ok(
-    archiveContains(first.id),
-    'later successful channel push should count as alive-evidence and archive the older entry',
+    !archiveContains(first.id),
+    'unrelated pushes cannot finalize pending messages',
   );
-  assert.ok(deliveredLedgerHas(first.id), 'older entry should be marked delivered after later-push evidence');
+  assert.equal(deliveredLedgerHas(first.id), false);
   assert.ok(
     listAck().includes(`${second.id}.json`),
     'newer entry should remain pending because no still-later alive-evidence exists for it yet',
@@ -599,4 +604,198 @@ test('H. later successful channel push finalizes older pending entry without too
   watcher.stopWatcher();
   for (const f of readdirSync(inboxDir)) try { rmSync(join(inboxDir, f)); } catch {}
   watcher._resetPendingDeliveriesForTesting();
+});
+
+function isolatedReplay(t, onPush = () => {}) {
+  watcher._resetPendingDeliveriesForTesting();
+  for (const dir of [inboxDir, pendingAckDir]) {
+    mkdirSync(dir, { recursive: true });
+    for (const file of readdirSync(dir)) rmSync(join(dir, file));
+  }
+  t.after(() => watcher.stopWatcher());
+  return watcher.startWatcher(() => {}, onPush, { role: 'channel-owner' });
+}
+
+function overwrite(msg, changes) {
+  Object.assign(msg, changes);
+  writeFileSync(join(inboxDir, msg.id + '.json'), JSON.stringify(msg));
+  return msg;
+}
+
+test('fresh handover retains pending work and spends only one retry across owners', async (t) => {
+  const seen = [];
+  assert.ok(await isolatedReplay(t, msg => seen.push(msg.id)));
+  const msg = dropMessage();
+  await watcher.replayUndeliveredMessages();
+  watcher._resetPendingDeliveriesForTesting();
+  await watcher.replayUndeliveredMessages();
+  assert.deepEqual(seen, [msg.id]);
+  const [adopted] = watcher._getPendingDeliveriesForTesting();
+  assert.equal(adopted.inherited, true);
+  adopted.pushedAt -= 31_000;
+  watcher._processPendingDeliveriesForTesting();
+  await watcher.replayUndeliveredMessages();
+  assert.deepEqual(seen, [msg.id, msg.id]);
+  watcher._resetPendingDeliveriesForTesting();
+  await watcher.replayUndeliveredMessages();
+  const [last] = watcher._getPendingDeliveriesForTesting();
+  last.pushedAt -= 31_000;
+  watcher._processPendingDeliveriesForTesting();
+  assert.equal(exhaustedContains(msg.id), true);
+  assert.equal(deliveredLedgerHas(msg.id), false);
+  assert.deepEqual(seen, [msg.id, msg.id]);
+});
+
+test('check original expiry on live delivery, replay, pending retry and handover', async (t) => {
+  const seen = [];
+  assert.ok(await isolatedReplay(t, msg => seen.push(msg.id)));
+  const old = { timestamp: new Date(Date.now() - 20_000).toISOString(), ttl: 1 };
+  const expired = overwrite(dropMessage(), old);
+  const noExpiry = overwrite(dropMessage(), { ...old, ttl: 0 });
+  const pending = dropMessage();
+  const inherited = dropMessage();
+  await watcher.replayUndeliveredMessages();
+  assert.ok(!seen.includes(expired.id));
+  assert.ok(seen.includes(noExpiry.id));
+  const entry = watcher._getPendingDeliveriesForTesting().find(p => p.id === pending.id);
+  Object.assign(entry.message, old);
+  entry.pushedAt -= 181_000;
+  watcher._processPendingDeliveriesForTesting();
+  assert.ok(archiveContains(pending.id));
+  writeFileSync(join(pendingAckDir, inherited.id + '.json'), JSON.stringify({ ...inherited, ...old }));
+  watcher._resetPendingDeliveriesForTesting();
+  await watcher.replayUndeliveredMessages();
+  const live = overwrite(dropMessage(), old);
+  await new Promise(resolve => setTimeout(resolve, 2250));
+  for (const msg of [expired, pending, inherited, live]) {
+    assert.ok(archiveContains(msg.id));
+    assert.equal(deliveredLedgerHas(msg.id), false);
+    assert.ok(!listAck().includes(msg.id + '.meta.json'));
+  }
+  assert.equal(seen.length, 3);
+});
+
+test('a withdrawal suppresses only the exact sender and ID even out of order', async (t) => {
+  const seen = [];
+  assert.ok(await isolatedReplay(t, msg => seen.push(msg.id)));
+  const original = dropMessage();
+  const cancel = overwrite(dropMessage(), { supersedes: original.id });
+  const other = dropMessage();
+  const unrelated = overwrite(dropMessage(), { from: 'AnotherMachine', supersedes: other.id });
+  const expired = overwrite(dropMessage(), {
+    supersedes: other.id, ttl: 1, timestamp: new Date(Date.now() - 5000).toISOString(),
+  });
+  await watcher.replayUndeliveredMessages();
+  assert.deepEqual(seen.sort(), [cancel.id, other.id, unrelated.id].sort());
+  assert.equal(deliveredLedgerHas(original.id), false);
+  assert.ok(!seen.includes(expired.id));
+  const late = overwrite(dropMessage(), { supersedes: other.id });
+  await watcher.replayUndeliveredMessages();
+  watcher._processPendingDeliveriesForTesting();
+  assert.ok(archiveContains(other.id));
+  assert.equal(deliveredLedgerHas(other.id), false);
+  assert.ok(seen.includes(late.id));
+  overwrite(original, {});
+  await watcher.replayUndeliveredMessages();
+  assert.ok(!seen.includes(original.id));
+});
+
+test('plain-text replies count via the exact native channel input across handover', async (t) => {
+  const root = process.env.CLAUDE_CONFIG_DIR;
+  const sessionId = randomUUID();
+  const dir = join(root, 'projects', '-example');
+  mkdirSync(join(root, 'sessions'), { recursive: true });
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(root, 'sessions', process.ppid + '.json'), JSON.stringify({
+    sessionId, pid: process.ppid, cwd: '/example',
+  }));
+  const path = join(dir, sessionId + '.jsonl');
+  const seen = [];
+  assert.ok(await isolatedReplay(t, msg => seen.push(msg.id)));
+  const msg = dropMessage();
+  const server = 'plugin:agent-bridge:agent-bridge';
+  const event = {
+    type: 'user', isMeta: true, sessionId, origin: { kind: 'channel', server },
+    message: { role: 'user', content: '<channel source="' + server + '" from="' + msg.from +
+      '" message_id="' + msg.id + '" target="' + msg.target + '">text</channel>' },
+  };
+  const line = obj => JSON.stringify(obj) + '\n';
+  writeFileSync(path, line(event));
+  await watcher.replayUndeliveredMessages();
+  writeFileSync(path, line({ ...event, isMeta: false }) + line({ ...event, sessionId: randomUUID() }) +
+    line({ ...event, origin: { kind: 'channel', server: 'other' } }) + line(event).slice(0, 14), { flag: 'a' });
+  const [entry] = watcher._getPendingDeliveriesForTesting();
+  entry.pushedAt -= 5500;
+  watcher._processPendingDeliveriesForTesting();
+  assert.equal(deliveredLedgerHas(msg.id), false);
+  writeFileSync(path, line(event).slice(14) + line({ type: 'assistant', message: { content: 'OK' } }), { flag: 'a' });
+  watcher._resetPendingDeliveriesForTesting();
+  await watcher.replayUndeliveredMessages();
+  const [adopted] = watcher._getPendingDeliveriesForTesting();
+  adopted.pushedAt -= 31_000;
+  watcher._processPendingDeliveriesForTesting();
+  assert.equal(deliveredLedgerHas(msg.id), true);
+  assert.ok(archiveContains(msg.id));
+  assert.deepEqual(seen, [msg.id]);
+
+  // Check the last gap between scheduling a retry and actually sending it.
+  const late = dropMessage();
+  await watcher.replayUndeliveredMessages();
+  const [queued] = watcher._getPendingDeliveriesForTesting();
+  queued.pushedAt -= 181_000;
+  watcher._processPendingDeliveriesForTesting();
+  assert.ok(existsSync(join(inboxDir, late.id + '.json')));
+  writeFileSync(path, line(event).replace(msg.id, late.id), { flag: 'a' });
+  await watcher.replayUndeliveredMessages();
+  assert.equal(deliveredLedgerHas(late.id), true);
+  assert.deepEqual(seen, [msg.id, late.id]);
+
+  // A busy session can append a large tool result after the channel event.
+  const busy = dropMessage();
+  await watcher.replayUndeliveredMessages();
+  const [waiting] = watcher._getPendingDeliveriesForTesting();
+  writeFileSync(path, line(event).replace(msg.id, busy.id) +
+    line({ type: 'assistant', content: 'x'.repeat(1024 * 1024) }), { flag: 'a' });
+  waiting.pushedAt -= 181_000;
+  watcher._processPendingDeliveriesForTesting();
+  assert.equal(deliveredLedgerHas(busy.id), true);
+  assert.equal(existsSync(join(inboxDir, busy.id + '.json')), false);
+});
+
+test('a replay callback cannot move an inbox file after losing ownership', async (t) => {
+  let finish;
+  const held = new Promise(resolve => { finish = resolve; });
+  assert.ok(await isolatedReplay(t, () => held));
+  const msg = dropMessage();
+  const replay = watcher.replayUndeliveredMessages();
+  watcher.stopWatcher();
+  finish();
+  await replay;
+  assert.equal(existsSync(join(inboxDir, msg.id + '.json')), true);
+  assert.equal(listAck().includes(msg.id + '.json'), false);
+});
+
+test('only the exact reply ID and return route acknowledge the message', async (t) => {
+  assert.ok(await isolatedReplay(t));
+  const msg = overwrite(dropMessage(), { fromTarget: 'codex/sender' });
+  await watcher.replayUndeliveredMessages();
+  watcher.acknowledgeReply(msg.id, 'Other', msg.fromTarget);
+  watcher.acknowledgeReply(msg.id, msg.from, 'codex/other');
+  watcher.acknowledgeReply('other', msg.from, msg.fromTarget);
+  assert.equal(deliveredLedgerHas(msg.id), false);
+  watcher.acknowledgeReply(msg.id, msg.from, msg.fromTarget);
+  assert.equal(deliveredLedgerHas(msg.id), true);
+  assert.ok(archiveContains(msg.id));
+});
+
+test('pull-only cancellation retires a legacy request without claiming receipt', async (t) => {
+  assert.ok(await isolatedReplay(t));
+  watcher.stopWatcher();
+  const old = dropMessage();
+  const next = overwrite(dropMessage(), { target: 'claude-code/default', supersedes: old.id });
+  inbox.invalidateCache();
+  assert.deepEqual(inbox.consumeInbox().map(m => m.id), [next.id]);
+  assert.ok(archiveContains(old.id));
+  assert.equal(deliveredLedgerHas(old.id), false);
+  assert.equal(existsSync(join(inboxDir, old.id + '.json')), false);
 });

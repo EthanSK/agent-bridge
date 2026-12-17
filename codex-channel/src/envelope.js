@@ -24,7 +24,7 @@
 // Self-contained packaging: import the byte-identical VENDOR copy of the
 // canonical parser (see src/vendor/README.md — parity is test-enforced, and
 // `scripts/sync-codex-vendor.mjs` refreshes the copy after canonical edits).
-import { parseBridgeMessage } from "./vendor/openclaw-envelope.js";
+import { isSafeMessageId, parseBridgeMessage } from "./vendor/openclaw-envelope.js";
 import { codexTargetForAlias } from "./paths.js";
 
 /** Max accepted content bytes for a single inbound message (1 MiB). */
@@ -36,11 +36,7 @@ export const MAX_CONTENT_BYTES = 1024 * 1024;
  * leading dot. Canonical ids are `msg-<uuid>`; we accept the broader safe set
  * for cross-harness senders.
  */
-const MESSAGE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/;
-
-export function isSafeMessageId(id) {
-  return typeof id === "string" && MESSAGE_ID_RE.test(id) && !id.includes("..");
-}
+export { isSafeMessageId };
 
 /**
  * Target grammar mirror of mcp-server/src/config.ts :: isValidTarget (keep in
@@ -135,14 +131,7 @@ export function validateInboundForAlias(raw, alias, threadId, boundBy) {
   return { message };
 }
 
-/** TTL check mirroring mcp-server inbox semantics (default 1 day, 0 = never). */
-export function isExpired(message, nowMs = Date.now()) {
-  const ttl = Number.isFinite(Number(message.ttl)) ? Number(message.ttl) : 86_400;
-  if (ttl <= 0) return false;
-  const ts = new Date(message.timestamp).getTime();
-  if (!Number.isFinite(ts)) return false;
-  return nowMs - ts > ttl * 1000;
-}
+export { isExpired } from "./vendor/openclaw-envelope.js";
 
 const MESSAGE_FENCE_START = "[BRIDGE-MESSAGE-START]";
 const MESSAGE_FENCE_END = "[BRIDGE-MESSAGE-END]";

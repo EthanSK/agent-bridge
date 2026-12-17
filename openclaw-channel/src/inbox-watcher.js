@@ -27,7 +27,7 @@ import {
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
-import { parseBridgeMessage } from "./envelope.js";
+import { isExpired, parseBridgeMessage } from "./envelope.js";
 
 const DEFAULT_POLL_MS = 2000;
 const DEFAULT_INBOX_ROOT = join(homedir(), ".agent-bridge", "inbox");
@@ -118,6 +118,7 @@ export function startInboxWatcher(opts) {
   async function scanOneTarget(target) {
     const entries = safeReaddir(target.dir);
     for (const name of entries) {
+      if (stopped || !leaseMeta) break;
       if (!name.endsWith(".json")) continue;
       const fullPath = join(target.dir, name);
       let st;
@@ -150,6 +151,11 @@ export function startInboxWatcher(opts) {
         continue;
       }
       if (delivered.has(msg.id)) continue;
+      if (isExpired(msg)) {
+        log.info?.(`inbox: expired before dispatch ${target.name}/${msg.id}`);
+        if (!archiveFile(fullPath, target.name, archiveRoot, log)) quarantine(fullPath, target.name, failedRoot);
+        continue;
+      }
 
       let deliveredOk;
       try {

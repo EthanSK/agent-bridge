@@ -1,8 +1,10 @@
+// Run with node --test to check ownership and delivery in disposable OpenClaw inboxes. — GPT-6.3 Astra
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
   existsSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -70,7 +72,36 @@ test("startInboxWatcher leases delivery across watcher instances", async () => {
   }
 });
 
-function writeMessage(targetDir, id) {
+test("recheck expiry after a busy dispatch without recording a false delivery", async () => {
+  const root = mkdtempSync(join(tmpdir(), "ab-openclaw-expiry-"));
+  const inboxRoot = join(root, "inbox");
+  const ledgerPath = join(root, "delivered");
+  const dir = join(inboxRoot, "openclaw", "default");
+  const seen = [];
+  const stop = startInboxWatcher({
+    inboxRoot, ledgerPath, leasePath: join(root, "locks", "watcher.json"),
+    archiveRoot: join(root, "archive"), pollIntervalMs: 500,
+    targets: { default: {} }, logger: {},
+    onMessage(msg) {
+      seen.push(msg.id);
+      if (msg.id === "msg-1") {
+        writeMessage(dir, "msg-2", { timestamp: Date.now() - 1500, ttl: 1 });
+        writeMessage(dir, "msg-3", { timestamp: Date.now() - 1500, ttl: 0 });
+      }
+    },
+  });
+  try {
+    writeMessage(dir, "msg-1");
+    await waitFor(() => seen.includes("msg-3") && !existsSync(join(dir, "msg-2.json")));
+    assert.deepEqual(seen, ["msg-1", "msg-3"]);
+    assert.ok(!readFileSync(ledgerPath, "utf8").includes("msg-2"));
+  } finally {
+    stop();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+function writeMessage(targetDir, id, extra = {}) {
   writeFileSync(
     join(targetDir, `${id}.json`),
     JSON.stringify({
@@ -82,6 +113,7 @@ function writeMessage(targetDir, id) {
       timestamp: new Date().toISOString(),
       target: "openclaw/default",
       fromTarget: "claude-code",
+      ...extra,
     }),
   );
 }
