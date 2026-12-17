@@ -47,7 +47,7 @@ import {
 // to load because Codex support is absent. Handlers resolve the runtime at
 // call time and return actionable errors when it is unavailable.
 import { getCodexSupport, performCodexBind, runAgentControl, type CodexEnsureStatus } from './codex.js';
-import { subscribeToInboxArrival } from './watcher.js';
+import { acknowledgeReply, subscribeToInboxArrival } from './watcher.js';
 import { logInfo, logError } from './logger.js';
 import { logEvent } from './log.js';
 import {
@@ -327,6 +327,8 @@ export function registerTools(server: McpServer): void {
           .string()
           .optional()
           .describe('Message ID this is a reply to'),
+        supersedes: z.string().regex(/^msg-[0-9a-f-]{36}$/i).optional()
+          .describe('To cancel or replace a queued Claude request, supply its exact message ID on the same sender and target route. This cannot stop work already started.'),
         relay_summary: z
           .string()
           .optional()
@@ -353,6 +355,7 @@ export function registerTools(server: McpServer): void {
       fromTarget,
       one_way,
       reply_to,
+      supersedes,
       relay_summary,
       relaySummary,
       ttl,
@@ -454,6 +457,9 @@ export function registerTools(server: McpServer): void {
       }
 
       const resolvedRelaySummary = normalizeRelaySummary(relay_summary ?? relaySummary);
+      if (supersedes && target !== CLAUDE_CODE_TARGET && !target.startsWith('claude-code/')) {
+        return { content: [{ type: 'text' as const, text: 'Only Claude Code targets support supersedes.' }], isError: true };
+      }
 
       // Always record the human-readable destination name. For local sends we
       // use the real local machine name even when the caller passed an alias,
@@ -471,6 +477,7 @@ export function registerTools(server: McpServer): void {
         undefined,
         resolvedRelaySummary,
       );
+      if (supersedes) msg.supersedes = supersedes;
 
       try {
         if (isLocal) {
@@ -478,6 +485,7 @@ export function registerTools(server: McpServer): void {
         } else {
           await sendMessage(machine!, msg);
         }
+        if (reply_to) acknowledgeReply(reply_to, toName, target);
         const transportLabel = isLocal ? 'local' : 'ssh';
         return {
           content: [

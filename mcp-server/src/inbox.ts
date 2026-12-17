@@ -10,7 +10,8 @@
  * - Inbox stats
  */
 
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
+import { isExpired as envelopeExpired } from '../vendor/openclaw-envelope.js';
 import {
   readFileSync,
   writeFileSync,
@@ -64,6 +65,8 @@ export interface BridgeMessage {
   content: string;
   timestamp: string;
   replyTo: string | null;
+  /** Explicit replacement of this sender's earlier message to the same Claude target. — GPT-6.3 Astra */
+  supersedes?: string;
   /** Time-to-live in seconds. 0 = no expiry. Default: 86400 (1 day). */
   ttl?: number;
   /**
@@ -620,7 +623,7 @@ function parseMessageFile(filePath: string): BridgeMessage | null {
   }
 }
 
-function targetMatchesExpected(messageTarget: string, expectedTarget: string): boolean {
+export function targetMatchesExpected(messageTarget: string, expectedTarget: string): boolean {
   if (messageTarget === expectedTarget) return true;
   // Rolling-upgrade compatibility: pre-4.0.0 Claude senders may still put the
   // legacy target literal in files that physically live under
@@ -710,16 +713,37 @@ function countJsonFilesRecursive(dir: string): number {
 
 // ── TTL / age check ─────────────────────────────────────────────────────────
 
-function isExpired(msg: BridgeMessage, nowMs: number): boolean {
-  const ttl = msg.ttl ?? DEFAULT_TTL_SECONDS;
-  if (ttl <= 0) return false; // no expiry
-  const msgTime = new Date(msg.timestamp).getTime();
-  return nowMs - msgTime > ttl * 1000;
+export function isExpired(msg: Pick<BridgeMessage, 'timestamp' | 'ttl'>, nowMs: number): boolean {
+  return envelopeExpired(msg, nowMs, DEFAULT_TTL_SECONDS);
 }
 
-function isOlderThanMaxAge(msg: BridgeMessage, nowMs: number): boolean {
+export function isOlderThanMaxAge(msg: Pick<BridgeMessage, 'timestamp'>, nowMs: number): boolean {
   const msgTime = new Date(msg.timestamp).getTime();
   return nowMs - msgTime > PRUNE_MAX_AGE_MS;
+}
+
+type SenderRoute = Pick<BridgeMessage, 'id' | 'from' | 'fromTarget' | 'target'>;
+
+/** Scope withdrawal to the original route, even when it arrives first. Store only a
+ * namespaced deduplication key, never a delivery receipt for the withdrawn ID.
+ * Found and fixed by GPT-6.3 Astra. — GPT-6.3 Astra */
+function withdrawalKey(msg: SenderRoute, id: string): string {
+  // The pre-persona wire name and the default persona share one inbox.
+  const canonical = (target?: string) => target === CLAUDE_CODE_TARGET
+    ? claudeCodeTargetForPersona(DEFAULT_PERSONA) : target;
+  return 'withdrawn:' + createHash('sha256')
+    .update(JSON.stringify([msg.from, canonical(msg.fromTarget), canonical(msg.target), id])).digest('hex');
+}
+
+export function rememberWithdrawal(msg: BridgeMessage, nowMs: number): void {
+  if (typeof msg.supersedes !== 'string' || !/^msg-[0-9a-f-]{36}$/i.test(msg.supersedes) ||
+      !msg.from || msg.id === msg.supersedes || isExpired(msg, nowMs) || isOlderThanMaxAge(msg, nowMs)) return;
+  const key = withdrawalKey(msg, msg.supersedes);
+  if (!isDelivered(key)) markDelivered(key);
+}
+
+export function isWithdrawn(msg: SenderRoute): boolean {
+  return isDelivered(withdrawalKey(msg, msg.id));
 }
 
 // ── Core read / consume ──────────────────────────────────────────────────────
@@ -980,7 +1004,7 @@ export function readInbox(): BridgeMessage[] {
   ensureInboxDirs();
   refreshCacheIfNeeded();
 
-  const messages: BridgeMessage[] = [];
+  const messages: { msg: BridgeMessage; fileName: string }[] = [];
   const nowMs = Date.now();
   const filesToRemove: string[] = [];
 
@@ -1026,7 +1050,8 @@ export function readInbox(): BridgeMessage[] {
       continue;
     }
 
-    messages.push(msg);
+    rememberWithdrawal(msg, nowMs);
+    messages.push({ msg, fileName });
   }
 
   // Clean up expired/duplicate files
@@ -1034,13 +1059,22 @@ export function readInbox(): BridgeMessage[] {
     try { unlinkSync(fp); } catch { /* ignore */ }
   }
 
-  // Sort by timestamp, oldest first
-  messages.sort(
-    (a, b) =>
-      new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime(),
-  );
-
-  return messages;
+  const active: BridgeMessage[] = [];
+  for (const { msg, fileName } of messages) {
+    if (!isWithdrawn(msg)) {
+      active.push(msg);
+      continue;
+    }
+    // A pull-only inbox may have no watcher to retire a withdrawn file.
+    // Use the directory listing for filenames, never a path from the envelope.
+    // Found and fixed by GPT-6.3 Astra.
+    try {
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      renameSync(join(getClaudeCodeInboxDir(), fileName), join(getClaudeCodeArchiveDir(), stamp + '_' + fileName));
+      pendingFiles.delete(fileName);
+    } catch (err) { logWarn(`Could not archive withdrawn message ${msg.id}: ${err}`); }
+  }
+  return active.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
 }
 
 /**

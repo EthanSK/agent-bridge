@@ -265,8 +265,13 @@ export default {
 
     // Load the compat dispatch primitive. We MUST have this — enqueueSystemEvent
     // doesn't trigger a turn (see module-level comment).
+    // A slower, older plugin load must never reinstall a retired runtime.
+    // Found and fixed by GPT-6.3 Astra.
+    const registration = Symbol("gateway registration");
+    processState.latestRegistration = registration;
     loadDispatchRuntime(log)
       .then(({ dispatchInboundReplyWithBase }) => {
+        if (processState.latestRegistration !== registration) return;
         const inboxRoot = pluginCfg.inboxRoot
           ?? pluginCfg.inboxDir // legacy field name, v2.0.x
           ?? join(homedir(), ".agent-bridge", "inbox");
@@ -284,11 +289,9 @@ export default {
           targets,
           pluginCfg,
           log,
-          start: () => startInboxWatcher({
-          inboxRoot,
-          pollIntervalMs,
-          logger: log,
-          targets,
+          start: (onMessage) => startInboxWatcher({
+            inboxRoot, pollIntervalMs, logger: log, targets, onMessage,
+          }),
           async onMessage(msg, ctx) {
             const target = ctx.target;
             const fromMachine = msg.from ?? "unknown";
@@ -401,7 +404,6 @@ export default {
               log,
             });
           },
-          }),
         });
       })
       .catch((err) => {
@@ -420,6 +422,8 @@ export default {
         }
         activeState.watcherStop = null;
         activeState.watcherSignature = null;
+        activeState.onMessage = null;
+        activeState.latestRegistration = null;
       };
       process.once("SIGTERM", disposeAll);
       process.once("SIGINT", disposeAll);
@@ -858,6 +862,7 @@ function startOrReuseWatcher({
   pluginCfg,
   log,
   start,
+  onMessage,
 }) {
   const watcherSignature = buildWatcherSignature({
     agentId,
@@ -867,7 +872,13 @@ function startOrReuseWatcher({
     pluginCfg,
   });
 
+  // Reuse the lease, but dispatch the next message through the current
+  // OpenClaw runtime even if the settings didn't change. An in-flight
+  // request retains its original handler. Found and fixed by GPT-6.3 Astra.
+  const canRefresh = !onMessage || typeof processState.onMessage === "function";
+  processState.onMessage = onMessage;
   if (
+    canRefresh &&
     processState.watcherSignature === watcherSignature &&
     typeof processState.watcherStop === "function"
   ) {
@@ -890,7 +901,7 @@ function startOrReuseWatcher({
     processState.watcherSignature = null;
   }
 
-  processState.watcherStop = start();
+  processState.watcherStop = start((msg, ctx) => processState.onMessage(msg, ctx));
   processState.watcherSignature = watcherSignature;
   return "started";
 }

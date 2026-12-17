@@ -33,8 +33,8 @@ import {
   writeFileSync,
 } from 'fs';
 import { join } from 'path';
+import { isSafeMessageId } from '../vendor/openclaw-envelope.js';
 import {
-  CLAUDE_CODE_TARGET,
   EXHAUSTED_DIR,
   LOCKS_DIR,
   MCP_SERVER_VERSION,
@@ -59,6 +59,11 @@ import {
   notifyNewFiles,
   setWatcherStatus,
   isDelivered,
+  targetMatchesExpected,
+  isExpired,
+  isOlderThanMaxAge,
+  isWithdrawn,
+  rememberWithdrawal,
   markDelivered,
   getActiveClaudeCodeTargetOrDefault,
   getActivePersona,
@@ -68,6 +73,7 @@ import {
   migrateLegacyClaudeCodeInboxFiles,
 } from './inbox.js';
 import type { BridgeMessage } from './inbox.js';
+import { captureReceiptCursor, hasChannelReceipt, type ReceiptCursor } from './channel-receipts.js';
 import { logInfo, logError, logDebug, logWarn } from './logger.js';
 import { logEvent } from './log.js';
 
@@ -272,19 +278,21 @@ export function inboxArrivalListenerCount(): number {
 //               `.pending-ack/<target>/<id>.json` + sidecar `<id>.meta.json`
 //               with pushedAt timestamp, listeners count, tool-call count.
 //   2. Tick   — every poll cycle (~2 s), `processPendingDeliveries` decides:
-//      - Early-defer (5 s + alive-evidence + still own lease): finalize
-//        (archive + markDelivered, drop entry).
-//      - Safety-net (60 s + no alive-evidence): re-inject back into
-//        inbox/<target>/, increment retries (cap 3 → .failed/.exhausted/).
-//   3. Handover — files left in `.pending-ack/` after a lease loss are
-//      recovered by `replayUndeliveredMessages` on the new owner: anything
-//      older than 30 s gets re-injected.
+//      - Confirm the exact channel input or a reply to this message.
+//      - Retry an unconfirmed push once, subject to expiry and withdrawal.
+//   3. Handover inherits the same receipt check and retry budget.
+//      Found and fixed by GPT-6.3 Astra.
 //   4. Escape-hatch — if the channel itself looks dead (5+ pushes in 30 s
 //      with no tool calls and no long-poll listeners), mark dead and
 //      bypass the callback for new files (they still queue to .pending-ack/
 //      so a future plugin reload picks them up). Emits fatal-level log.
 
+type MessageIdentity = Pick<BridgeMessage, 'id' | 'from' | 'fromTarget' | 'target' | 'timestamp' | 'ttl'>;
+
 type PendingEntry = {
+  message: MessageIdentity;
+  receiptCursor?: ReceiptCursor;
+  inherited?: boolean;
   id: string;
   fileName: string;          // basename, e.g. "msg-abcd.json"
   pendingPath: string;       // .pending-ack/<target>/<id>.json
@@ -324,18 +332,14 @@ const pendingDeliveries = new Map<string, PendingEntry>();
  * this map first when a re-stage of the same id occurs; `finalizePending`
  * and the exhausted-path branch of `reinjectPending` GC the entry.
  *
- * Process restart resets this map, but that's fine — restart implies
- * the watcher has new state and the safety-net replay window resets too.
- * Bounded by handover replay regardless.
+ * Restart resets this map. The next owner restores the retry count
+ * from the sidecar, preserving the same budget.
  */
 const retriesByMsgId = new Map<string, number>();
 
 /**
- * 3.10.1 [CONSUME-RACE] — Count channel notifications whose callback
- * resolved successfully. A later successful push is useful alive-evidence for
- * older pending entries even when Claude replies without invoking any
- * agent-bridge tool: it proves the MCP notification pipe continued accepting
- * channel traffic after the older push was staged.
+ * Count successful callbacks for diagnostics only. One push cannot
+ * acknowledge an earlier, unrelated message.
  */
 let successfulChannelPushCount = 0;
 
@@ -387,23 +391,8 @@ let channelMarkedDeadAt = 0;
 // normally. Codex review round 2 surfaced this corner case.
 const recoveryReplayIds = new Set<string>();
 
-// ── Alive-heuristic plumbing ────────────────────────────────────────────────
-//
-// The alive-heuristic is the gate for the safety-net re-injection path.
-// It returns TRUE if there is positive evidence the receiving Claude harness
-// is still alive since the message was pushed:
-//   (a) any tool call has been received since pushedAt;
-//   (b) at least one long-poll listener is currently registered (the
-//       harness is parked inside `bridge_receive_messages` waiting for us);
-//   (c) the channel callback itself was registered AFTER pushedAt
-//       (a plugin reload happened — likely the harness is restarting and
-//       will pick up replays).
-//   (d) a later channel notification callback resolved successfully after
-//       this entry was staged (the JSON-RPC channel is still moving traffic,
-//       even if Claude's reply does not call any agent-bridge tool).
-//
-// `index.ts` owns `toolCallsReceivedCount` and the channel-callback
-// registration timestamp. It pushes them in via the setter below.
+// Activity is useful for dead-channel detection, never as a receipt.
+// Found and fixed by GPT-6.3 Astra.
 type AliveSignals = {
   getToolCallsReceivedCount: () => number;
   getChannelCallbackRegisteredAt: () => number;
@@ -485,6 +474,11 @@ export function recordHarnessAck(): void {
   let recovered = 0;
   for (const entry of Array.from(pendingDeliveries.values())) {
     if (!entry.escapeHatch) continue;
+    const reason = skipReason(entry.message);
+    if (reason) {
+      retireWithoutReceipt(entry, reason);
+      continue;
+    }
     const inboxPath = join(getClaudeCodeInboxDir(), entry.fileName);
     try {
       if (!existsSync(getClaudeCodeInboxDir())) {
@@ -495,15 +489,9 @@ export function recordHarnessAck(): void {
       logError(`Channel: failed to recover escape-hatch file ${entry.fileName} → inbox: ${err}`);
       continue;
     }
-    // Drop the meta sidecar — escape-hatch entries were never delivered,
-    // so retry persistence is a non-concept. The next stagePendingAck call
-    // (driven by the watcher re-picking up the file from inbox/) starts
-    // from retries=0.
-    try {
-      if (existsSync(entry.metaPath)) unlinkSync(entry.metaPath);
-    } catch { /* best-effort */ }
+    // A retry parked by the escape hatch keeps its original budget.
+    // Found and fixed by GPT-6.3 Astra.
     pendingDeliveries.delete(entry.id);
-    retriesByMsgId.delete(entry.id);
     knownFiles.delete(entry.fileName);
     invalidateCache();
     // Mark this ID so the upcoming re-emit's push timestamp is NOT counted
@@ -556,18 +544,60 @@ export function recordHarnessAck(): void {
   });
 }
 
-function isHarnessAliveSincePush(pending: PendingEntry): boolean {
-  // (a) any new tool call since push?
-  const tc = aliveSignals.getToolCallsReceivedCount();
-  if (tc > pending.toolCallsAtPushTime) return true;
-  // (b) any active long-poll listeners currently waiting?
-  if (inboxArrivalListenerCount() > 0) return true;
-  // (c) channel-callback freshness: was it registered AFTER pushedAt?
-  const regAt = aliveSignals.getChannelCallbackRegisteredAt();
-  if (regAt > pending.pushedAt) return true;
-  // (d) has any later channel notification resolved successfully?
-  if (successfulChannelPushCount > pending.successfulPushesAtStageTime) return true;
-  return false;
+export function acknowledgeReply(id: string, machine: string, target: string): void {
+  const entry = pendingDeliveries.get(id);
+  if (!watcherLease || !entry || entry.escapeHatch || entry.message.from !== machine ||
+      entry.message.fromTarget !== target) return;
+  finalizePending(entry, 'matched_reply_to');
+}
+
+function messageIdentity({ id, from, fromTarget, target, timestamp, ttl }: BridgeMessage): MessageIdentity {
+  return { id, from, fromTarget, target, timestamp, ttl };
+}
+
+function skipReason(msg: MessageIdentity): string | undefined {
+  if (isExpired(msg, Date.now()) || isOlderThanMaxAge(msg, Date.now())) return 'expired';
+  if (isWithdrawn(msg)) return 'withdrawn';
+  if (isDelivered(msg.id)) return 'already delivered';
+}
+
+function retireWithoutReceipt(entry: PendingEntry, reason: string): void {
+  archiveDeliveredMessageFrom(entry.pendingPath, entry.fileName, entry.id, reason);
+  forgetPending(entry);
+  logEvent({
+    event: 'channel.pending_retired',
+    msg: `Retired ${entry.id} without another push (${reason})`,
+    context: { msg_id: entry.id, reason },
+  });
+}
+
+function forgetPending(entry: PendingEntry): void {
+  try { unlinkSync(entry.metaPath); } catch { /* best-effort */ }
+  pendingDeliveries.delete(entry.id);
+  retriesByMsgId.delete(entry.id);
+  recoveryReplayIds.delete(entry.id);
+}
+
+function skipInboxMessage(fileName: string, msg: BridgeMessage): boolean {
+  let reason = skipReason(msg);
+  // A receipt can arrive after requeue but before the next poll. Found and fixed by GPT-6.3 Astra.
+  if (!reason && !pendingDeliveries.has(msg.id)) {
+    const meta = readPendingMetadata(join(getClaudeCodePendingAckDir(), msg.id + '.meta.json'), msg.id, fileName);
+    if (meta?.receiptCursor && hasChannelReceipt(meta.receiptCursor, msg)) {
+      markDelivered(msg.id);
+      reason = 'matched late channel input';
+    }
+  }
+  if (!reason) return false;
+  archiveDeliveredMessage(fileName, msg.id, reason);
+  if (!pendingDeliveries.has(msg.id) && fileName === msg.id + '.json') {
+    try { unlinkSync(join(getClaudeCodePendingAckDir(), msg.id + '.meta.json')); } catch { /* optional */ }
+    retriesByMsgId.delete(msg.id);
+    recoveryReplayIds.delete(msg.id);
+  }
+  logEvent({ event: 'channel.push_skipped', msg: `Skipped ${msg.id} (${reason})`,
+    context: { msg_id: msg.id, reason } });
+  return true;
 }
 
 function ensurePendingAckDir(): void {
@@ -582,18 +612,21 @@ function ensureExhaustedDir(): void {
   }
 }
 
-function readPersistedRetryCount(metaPath: string, id: string, fileName: string): number | null {
+function readPendingMetadata(metaPath: string, id: string, fileName: string) {
   if (!existsSync(metaPath)) return null;
   try {
     const parsed = JSON.parse(readFileSync(metaPath, 'utf8')) as {
       id?: unknown;
       fileName?: unknown;
       retries?: unknown;
+      pushedAt?: number;
+      receiptCursor?: ReceiptCursor;
+      escapeHatch?: boolean;
     };
     if (parsed.id !== id || parsed.fileName !== fileName) return null;
     const retries = Number(parsed.retries);
     if (!Number.isInteger(retries) || retries < 0) return null;
-    return retries;
+    return { ...parsed, retries };
   } catch {
     return null;
   }
@@ -888,6 +921,10 @@ function clearWatcherLeaseState(): void {
   }
   watcherLease = null;
   watcherLeaseRenewFailures = 0;
+  // The next lease must re-read current disk state. Found and fixed by GPT-6.3 Astra.
+  pendingDeliveries.clear();
+  retriesByMsgId.clear();
+  recoveryReplayIds.clear();
 }
 
 function releaseWatcherLease(): void {
@@ -1182,7 +1219,7 @@ function archiveDeliveredMessageFrom(
     renameSync(sourcePath, join(getClaudeCodeArchiveDir(), stamped));
     knownFiles.delete(fileName);
     invalidateCache();
-    logDebug(`Channel: archived delivered message ${id} (${reason})`);
+    logDebug(`Channel: archived message ${id} (${reason})`);
   } catch (err) {
     // Delivery has already happened (or was already ledgered), so do not
     // retry/duplicate the channel notification just because debug archival
@@ -1199,10 +1236,11 @@ function archiveDeliveredMessageFrom(
  */
 function stagePendingAck(
   fileName: string,
-  id: string,
-  retries: number,
+  msg: BridgeMessage,
+  receiptCursor?: ReceiptCursor,
   escapeHatch = false,
 ): PendingEntry | null {
+  const id = msg.id;
   ensurePendingAckDir();
   const sourcePath = join(getClaudeCodeInboxDir(), fileName);
   const pendingPath = join(getClaudeCodePendingAckDir(), fileName);
@@ -1214,9 +1252,11 @@ function stagePendingAck(
   // path (emitChannelNotification → stagePendingAck(..., 0)) would reset
   // retries to 0 every time the watcher re-detected the re-injected file.
   const persistedRetries = retriesByMsgId.get(id);
-  const sidecarRetries = readPersistedRetryCount(metaPath, id, fileName);
-  const effectiveRetries = Math.max(retries, persistedRetries ?? 0, sidecarRetries ?? 0);
+  const sidecarRetries = readPendingMetadata(metaPath, id, fileName)?.retries;
+  const effectiveRetries = Math.max(persistedRetries ?? 0, sidecarRetries ?? 0);
   const entry: PendingEntry = {
+    message: messageIdentity(msg),
+    receiptCursor,
     id,
     fileName,
     pendingPath,
@@ -1242,6 +1282,8 @@ function stagePendingAck(
       fileName,
       pushedAt,
       retries: effectiveRetries,
+      escapeHatch,
+      receiptCursor,
       target: getActiveClaudeCodeTargetOrDefault(),
       listenersAtPushTime: entry.listenersAtPushTime,
       toolCallsAtPushTime: entry.toolCallsAtPushTime,
@@ -1301,12 +1343,7 @@ function leavePendingAfterStageFailure(fileName: string, id: string, context: st
 function finalizePending(entry: PendingEntry, reason: string): void {
   archiveDeliveredMessageFrom(entry.pendingPath, entry.fileName, entry.id, reason);
   markDelivered(entry.id);
-  try {
-    if (existsSync(entry.metaPath)) unlinkSync(entry.metaPath);
-  } catch { /* best-effort */ }
-  pendingDeliveries.delete(entry.id);
-  // 3.9.1 [CONSUME-RACE] — GC retry-persistence map on successful finalize.
-  retriesByMsgId.delete(entry.id);
+  forgetPending(entry);
   logEvent({
     event: 'channel.pending_finalized',
     msg: `Pending-ack finalized for ${entry.id} (${reason})`,
@@ -1326,7 +1363,7 @@ function finalizePending(entry: PendingEntry, reason: string): void {
  * fatal-level log event.
  */
 function reinjectPending(entry: PendingEntry, reason: string): void {
-  const newRetries = entry.retries + 1;
+  const newRetries = entry.retries + (entry.escapeHatch ? 0 : 1);
   if (newRetries > PENDING_REINJECT_MAX_RETRIES) {
     ensureExhaustedDir();
     const stamped = `${new Date().toISOString().replace(/[:.]/g, '-')}_${entry.fileName}`;
@@ -1381,6 +1418,7 @@ function reinjectPending(entry: PendingEntry, reason: string): void {
       pushedAt: entry.pushedAt,
       retries: newRetries,
       target: entry.target,
+      receiptCursor: entry.receiptCursor,
       listenersAtPushTime: entry.listenersAtPushTime,
       toolCallsAtPushTime: entry.toolCallsAtPushTime,
       successfulPushesAtStageTime: entry.successfulPushesAtStageTime,
@@ -1410,98 +1448,75 @@ function reinjectPending(entry: PendingEntry, reason: string): void {
 }
 
 /**
- * 3.9.0 [CONSUME-RACE] — Hybrid AC tick. Runs every poll cycle (~2 s).
- * Walks the pending-deliveries map and decides for each entry whether to
- * finalize (early-defer + alive-evidence) or re-inject (safety-net + no
- * alive-evidence).
- *
- * The two windows are NOT overlapping early-defer rules — they are
- * complementary:
- *   - 5 s + alive   → finalize. Trust the channel push because the
- *                     harness is demonstrably alive AND the stdout write
- *                     succeeded; further waiting buys nothing.
- *   - 60 s + ¬alive → reinject. After a full minute with zero positive
- *                     evidence the harness saw it, treat the push as lost
- *                     and put it back in the inbox for another try.
- *   - Between 5–60 s — keep waiting (alive evidence may yet appear; if
- *                     it doesn't by 60 s, reinject path triggers).
+ * A plain reply can have no Bridge activity. Check for the message itself,
+ * including before replay on a different lease. Found and fixed by GPT-6.3 Astra.
+ * — GPT-6.3 Astra
  */
 function processPendingDeliveries(): void {
-  if (pendingDeliveries.size === 0) return;
-  const now = Date.now();
-  // Snapshot — finalize/reinject mutate the map.
-  const entries = Array.from(pendingDeliveries.values());
-  for (const entry of entries) {
-    // Escape-hatch entries are parked indefinitely — only handover replay
-    // (next plugin reload) recovers them, never the in-process tick.
-    if (entry.escapeHatch) continue;
-    if (entry.hadError) {
-      // The notification path saw an error AFTER stdout-write resolved
-      // (rare — typically logged in a downstream catch). Reinject ASAP
-      // rather than wait the full safety-net window.
-      reinjectPending(entry, 'callback_post_resolve_error');
+  if (!watcherLease) return;
+  for (const entry of Array.from(pendingDeliveries.values())) {
+    if (pendingDeliveries.get(entry.id) !== entry) continue;
+    if (!existsSync(entry.pendingPath)) {
+      pendingDeliveries.delete(entry.id);
       continue;
     }
-    const age = now - entry.pushedAt;
-
-    // Safety-net: oldest goes to reinject if no alive evidence at 60 s.
-    if (age >= PENDING_REINJECT_MS) {
-      if (!isHarnessAliveSincePush(entry)) {
-        reinjectPending(entry, `safety_net_${PENDING_REINJECT_MS}ms_no_alive_evidence`);
-      } else {
-        // Alive evidence appeared late (>60 s). Honour it and finalize.
-        finalizePending(entry, `safety_net_alive_after_${age}ms`);
+    const age = Date.now() - entry.pushedAt;
+    const reason = skipReason(entry.message);
+    if (!entry.escapeHatch && entry.receiptCursor &&
+        (reason || age >= PENDING_EARLY_DEFER_MS || entry.hadError) &&
+        hasChannelReceipt(entry.receiptCursor, entry.message)) {
+      finalizePending(entry, 'matched_channel_input');
+      if (!entry.inherited) {
+        recentPushes.length = 0;
+        recordHarnessAck();
       }
       continue;
     }
-
-    // Early-defer: at 5+ s, IF the watcher still owns the lease AND we have
-    // positive alive-evidence, finalize. Without alive-evidence we keep the
-    // entry parked — the safety-net branch above handles the long tail.
-    if (age >= PENDING_EARLY_DEFER_MS && watcherLease !== null && isHarnessAliveSincePush(entry)) {
-      finalizePending(entry, `early_defer_alive_at_${age}ms`);
+    if (reason) {
+      retireWithoutReceipt(entry, reason);
+      continue;
+    }
+    if (entry.escapeHatch && !entry.inherited) continue;
+    if (entry.hadError || age >= (entry.inherited ? PENDING_HANDOVER_REINJECT_MS : PENDING_REINJECT_MS)) {
+      reinjectPending(entry, entry.inherited ? 'lease_handover' :
+        entry.hadError ? 'callback_post_resolve_error' : 'missing_message_receipt');
     }
   }
 }
 
+function validChannelEnvelope(msg: BridgeMessage): boolean {
+  const target = getActiveClaudeCodeTargetOrDefault();
+  // Legacy senders address the default persona as just "claude-code".
+  return isSafeMessageId(msg?.id) && !!msg.timestamp && typeof msg.content === 'string' &&
+    !!msg.target && isValidTarget(msg.target) && targetMatchesExpected(msg.target, target);
+}
+
+/** Resolve explicit withdrawals before dispatch, regardless of filename or timestamp order.
+ * Found and fixed by GPT-6.3 Astra. — GPT-6.3 Astra */
+function rememberBatchWithdrawals(files: string[]): void {
+  for (const file of files) {
+    if (!file.endsWith('.json')) continue;
+    try {
+      const msg: BridgeMessage = JSON.parse(readFileSync(join(getClaudeCodeInboxDir(), file), 'utf8'));
+      if (validChannelEnvelope(msg)) rememberWithdrawal(msg, Date.now());
+    } catch { /* The normal delivery path handles malformed files. */ }
+  }
+}
+
 function emitChannelNotification(fileName: string): void {
-  if (!savedChannelCallback) return;
+  const owner = watcherLease;
+  if (!owner || !savedChannelCallback) return;
 
   const filePath = join(getClaudeCodeInboxDir(), fileName);
   try {
     if (!existsSync(filePath)) return;
     const raw = readFileSync(filePath, 'utf8');
     const msg = JSON.parse(raw) as BridgeMessage;
-    if (!msg.id || !msg.timestamp || typeof msg.content !== 'string') {
-      quarantineFailed(fileName, 'missing required fields: id, timestamp, content');
+    if (!validChannelEnvelope(msg)) {
+      quarantineFailed(fileName, `invalid message fields or target ${JSON.stringify(msg?.target ?? null)}`);
       return;
     }
-    if (!msg.target || !isValidTarget(msg.target)) {
-      quarantineFailed(fileName, `missing/invalid target ${JSON.stringify(msg.target ?? null)}`);
-      return;
-    }
-    // 4.0.0 — Accept BOTH the persona-scoped target AND the legacy
-    // `claude-code` literal. Pre-4.0.0 senders address `claude-code` and
-    // their files are routed here either by `migrateLegacyClaudeCodeInboxFiles`
-    // at boot or by the sender-side normalization in `sendMessage` /
-    // `sendLocalMessage`. Quarantining them as "wrong target" would break
-    // the upgrade path for any peer still running 3.x.
-    const acceptedTargets = new Set<string>([getActiveClaudeCodeTargetOrDefault(), CLAUDE_CODE_TARGET]);
-    if (!acceptedTargets.has(msg.target)) {
-      quarantineFailed(
-        fileName,
-        `target ${JSON.stringify(msg.target)} does not match ${getActiveClaudeCodeTargetOrDefault()} `
-        + `(or legacy ${JSON.stringify(CLAUDE_CODE_TARGET)})`,
-      );
-      return;
-    }
-    // Skip if already delivered in a previous session, but archive the stale
-    // inbox file so `inbox/claude-code/` represents only genuinely pending work.
-    if (isDelivered(msg.id)) {
-      logDebug(`Channel: skipping already-delivered message ${msg.id}`);
-      archiveDeliveredMessage(fileName, msg.id, 'already delivered');
-      return;
-    }
+    if (skipInboxMessage(fileName, msg)) return;
     logEvent({
       event: 'message.received',
       msg: `Inbox message ${msg.id} received from ${msg.from}`,
@@ -1539,7 +1554,7 @@ function emitChannelNotification(fileName: string): void {
       // `.pending-ack/<target>/` indefinitely so the next plugin reload's
       // handover-replay can pump them through a fresh channel. Reinjecting
       // them here would just re-trigger the same dead callback.
-      stagePendingAck(fileName, msg.id, 0, true);
+      stagePendingAck(fileName, msg, undefined, true);
       return;
     }
 
@@ -1567,16 +1582,16 @@ function emitChannelNotification(fileName: string): void {
       trimRecentPushes(pushAt);
     }
 
+    const receiptCursor = captureReceiptCursor();
     withChannelNotifyTimeout(Promise.resolve(savedChannelCallback(msg)), msg.id)
       .then(() => {
+        // The old owner must not stage a file after handover. Found and fixed by GPT-6.3 Astra.
+        if (owner !== watcherLease) return;
         successfulChannelPushCount += 1;
         // 3.9.0 [CONSUME-RACE] — DO NOT markDelivered + archive optimistically.
         // The promise resolved when the JSON-RPC notification was written to
         // stdout; that is NOT proof the receiving Claude harness rendered it.
-        // Stage to .pending-ack/ instead and let the hybrid AC tick decide
-        // (early-defer + alive-evidence → finalize; safety-net + no
-        // alive-evidence → re-inject).
-        const entry = stagePendingAck(fileName, msg.id, 0);
+        const entry = stagePendingAck(fileName, msg, receiptCursor);
         if (!entry) {
           leavePendingAfterStageFailure(fileName, msg.id, 'channel_callback_resolve');
           return;
@@ -1584,6 +1599,7 @@ function emitChannelNotification(fileName: string): void {
         logPendingStaged(entry);
       })
       .catch((err) => {
+        if (owner !== watcherLease) return;
         knownFiles.delete(fileName);
         invalidateCache();
         logError(`Channel: notification callback failed for ${msg.id}: ${err}; will retry on next poll`);
@@ -1672,6 +1688,7 @@ function checkForNewFiles(callback: MessageCallback): void {
       for (const f of newFiles) {
         addKnownFile(f);
       }
+      rememberBatchWithdrawals(newFiles);
       // Notify the inbox cache
       notifyNewFiles(newFiles);
       invalidateCache();
@@ -1693,11 +1710,6 @@ function checkForNewFiles(callback: MessageCallback): void {
       callback(newFiles.map(f => join(getClaudeCodeInboxDir(), f)));
     }
 
-    // 3.9.0 [CONSUME-RACE] — drive the hybrid AC tick on every poll cycle.
-    // This finalizes pending entries that have aged past the early-defer
-    // window (with alive evidence) and re-injects any that have gone past
-    // the safety-net window without alive evidence. Also evaluates the
-    // escape-hatch trigger condition.
     try {
       processPendingDeliveries();
       maybeMarkChannelDead();
@@ -1784,11 +1796,12 @@ export async function startWatcher(
  */
 export async function replayUndeliveredMessages(): Promise<void> {
   const channelCallback = savedChannelCallback;
+  const owner = watcherLease;
   if (!channelCallback) {
     logWarn('Replay: no channel callback registered, skipping');
     return;
   }
-  if (!watcherLease) {
+  if (!owner) {
     logInfo('Replay: this process is standby (no watcher lease), skipping');
     return;
   }
@@ -1811,51 +1824,39 @@ export async function replayUndeliveredMessages(): Promise<void> {
   let inboxStageFailed = 0;
   let inboxEmitFailed = 0;
 
-  // 3.9.0 [CONSUME-RACE] — recover files left in `.pending-ack/<target>/`
-  // by a previous lease holder. Anything older than the handover-reinject
-  // window goes back into inbox/ so this fresh owner gets a clean retry.
-  // Sidecar `<id>.meta.json` files (if present) are removed; pushedAt is
-  // not needed once the file is back in inbox/.
+  // Adopt fresh entries too. Otherwise a switch inside the 30-second
+  // window leaves them parked forever. Found and fixed by GPT-6.3 Astra.
   try {
-    if (existsSync(getClaudeCodePendingAckDir())) {
-      const ackEntries = readdirSync(getClaudeCodePendingAckDir());
-      const nowMs = Date.now();
-      for (const ackName of ackEntries) {
-        if (!ackName.endsWith('.json')) continue;
-        if (ackName.endsWith('.meta.json')) continue;
-        const ackPath = join(getClaudeCodePendingAckDir(), ackName);
-        let mtimeMs = 0;
-        try { mtimeMs = statSync(ackPath).mtimeMs; } catch { mtimeMs = 0; }
-        const age = nowMs - mtimeMs;
-        if (mtimeMs > 0 && age < PENDING_HANDOVER_REINJECT_MS) {
-          // Too fresh — leave it in pending-ack/. The previous owner may
-          // still be running (lease handover happens during /reload-plugins
-          // and the old peer can briefly co-exist) and the hybrid AC tick
-          // there is still authoritative for this entry.
-          handoverSkippedFresh += 1;
-          continue;
-        }
-        const inboxTargetPath = join(getClaudeCodeInboxDir(), ackName);
+    if (existsSync(getClaudeCodeInboxDir())) rememberBatchWithdrawals(readdirSync(getClaudeCodeInboxDir()));
+    const pendingDir = getClaudeCodePendingAckDir();
+    if (existsSync(pendingDir)) {
+      for (const fileName of readdirSync(pendingDir)) {
+        if (!fileName.endsWith('.json') || fileName.endsWith('.meta.json')) continue;
+        const pendingPath = join(pendingDir, fileName);
         try {
-          if (!existsSync(getClaudeCodeInboxDir())) mkdirSync(getClaudeCodeInboxDir(), { recursive: true, mode: 0o700 });
-          renameSync(ackPath, inboxTargetPath);
-          // Keep the meta sidecar in place: it carries the retry counter
-          // across lease handover and process restart. stagePendingAck()
-          // reads it before overwriting fresh push metadata.
-          knownFiles.delete(ackName);
-          handoverReinjected += 1;
-          logWarn(`Replay: re-injected handover-pending file ${ackName} (age=${age}ms)`);
-          logEvent({
-            event: 'channel.pending_handover_reinjected',
-            level: 'warn',
-            msg: `Handover replay re-injected ${ackName}`,
-            context: { file_name: ackName, age_ms: age },
-          });
+          const msg: BridgeMessage = JSON.parse(readFileSync(pendingPath, 'utf8'));
+          if (!validChannelEnvelope(msg)) throw new Error('invalid pending envelope');
+          if (pendingDeliveries.has(msg.id)) continue;
+          const metaPath = join(pendingDir, msg.id + '.meta.json');
+          const meta = readPendingMetadata(metaPath, msg.id, fileName);
+          const pushedAt = typeof meta?.pushedAt === 'number' ? meta.pushedAt : statSync(pendingPath).mtimeMs;
+          const entry: PendingEntry = {
+            id: msg.id, fileName, pendingPath, metaPath, message: messageIdentity(msg),
+            inherited: true, receiptCursor: meta?.receiptCursor,
+            pushedAt: Math.min(Date.now(), pushedAt), retries: meta?.retries ?? 0,
+            escapeHatch: meta?.escapeHatch === true, target: getActiveClaudeCodeTargetOrDefault(),
+            listenersAtPushTime: 0, toolCallsAtPushTime: 0, successfulPushesAtStageTime: 0, hadError: false,
+          };
+          if (Date.now() - pushedAt < PENDING_HANDOVER_REINJECT_MS) handoverSkippedFresh++;
+          pendingDeliveries.set(msg.id, entry);
         } catch (err) {
-          handoverFailed += 1;
-          logError(`Replay: failed to re-inject handover-pending ${ackName}: ${err}`);
+          handoverFailed++;
+          logError(`Replay: failed to adopt ${fileName}: ${err}`);
         }
       }
+      const inherited = [...pendingDeliveries.values()].filter(entry => entry.inherited);
+      processPendingDeliveries();
+      handoverReinjected = inherited.filter(entry => existsSync(join(getClaudeCodeInboxDir(), entry.fileName))).length;
     }
   } catch (err) {
     // Codex P2 (round 1, 2026-05-04) — surface the handover-scan error
@@ -1908,26 +1909,15 @@ export async function replayUndeliveredMessages(): Promise<void> {
     const undelivered: { fileName: string; msg: BridgeMessage }[] = [];
 
     for (const fileName of files) {
+      // Own this batch across callback awaits, including newly requeued files.
+      addKnownFile(fileName);
       const filePath = join(getClaudeCodeInboxDir(), fileName);
       try {
         const raw = readFileSync(filePath, 'utf8');
         const msg = JSON.parse(raw) as BridgeMessage;
-        if (!msg.id || !msg.timestamp || typeof msg.content !== 'string') {
+        if (!validChannelEnvelope(msg)) {
           inboxQuarantined += 1;
-          quarantineFailed(fileName, 'replay missing required fields: id, timestamp, content');
-          continue;
-        }
-        if (
-          !msg.target
-          || !isValidTarget(msg.target)
-          || (msg.target !== getActiveClaudeCodeTargetOrDefault() && msg.target !== CLAUDE_CODE_TARGET)
-        ) {
-          inboxQuarantined += 1;
-          quarantineFailed(
-            fileName,
-            `replay target ${JSON.stringify(msg.target ?? null)} is not ${getActiveClaudeCodeTargetOrDefault()} `
-            + `(or legacy ${JSON.stringify(CLAUDE_CODE_TARGET)})`,
-          );
+          quarantineFailed(fileName, `invalid replay fields or target ${JSON.stringify(msg?.target ?? null)}`);
           continue;
         }
         if (isDelivered(msg.id)) {
@@ -1957,10 +1947,14 @@ export async function replayUndeliveredMessages(): Promise<void> {
     logInfo(`Replay: emitting ${undelivered.length} undelivered message(s)`);
 
     for (const { fileName, msg } of undelivered) {
+      if (owner !== watcherLease) break;
+      if (!existsSync(join(getClaudeCodeInboxDir(), fileName)) || skipInboxMessage(fileName, msg)) continue;
       logInfo(`Replay: pushing message ${msg.id} from ${msg.from} (ts: ${msg.timestamp})`);
       try {
+        const receiptCursor = captureReceiptCursor();
         await withChannelNotifyTimeout(Promise.resolve(channelCallback(msg)), msg.id);
-        const entry = stagePendingAck(fileName, msg.id, 0);
+        if (owner !== watcherLease) break;
+        const entry = stagePendingAck(fileName, msg, receiptCursor);
         if (!entry) {
           inboxStageFailed += 1;
           leavePendingAfterStageFailure(fileName, msg.id, 'replay_channel_callback_resolve');
@@ -1969,6 +1963,7 @@ export async function replayUndeliveredMessages(): Promise<void> {
         inboxEmitted += 1;
         logPendingStaged(entry);
       } catch (err) {
+        if (owner !== watcherLease) break;
         inboxEmitFailed += 1;
         knownFiles.delete(fileName);
         invalidateCache();
@@ -1976,7 +1971,7 @@ export async function replayUndeliveredMessages(): Promise<void> {
       }
     }
 
-    logInfo(`Replay: completed, ${undelivered.length} message(s) pushed/staged`);
+    logInfo(`Replay: completed, ${inboxEmitted} message(s) pushed/staged`);
     emitDrainSummary();
   } catch (err) {
     logError(`Replay: failed to scan inbox for undelivered messages: ${err}`);

@@ -1,5 +1,11 @@
 # Changelog
 
+## agent-bridge 4.19.0 — 2026-12-17
+
+- Confirm Claude Code delivery from a matching channel event or reply. Keep the original expiry and retry limit when another session takes over.
+- Replace a queued Claude Code request by passing its message ID in the optional `supersedes` field.
+- Refresh the OpenClaw handler when the plugin reloads and check expiry before dispatching queued messages.
+
 ## agent-bridge 4.18.0 — 2026-12-07
 
 - Package the macOS app, CLI, Node and messaging plugin together, with signed automatic updates and Check for Updates.

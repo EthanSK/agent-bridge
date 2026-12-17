@@ -32,6 +32,10 @@ const PAIRS = [
   // Runs as mcp-server's npm `prebuild`, so the vendor snapshot is always
   // fresh before tsc compiles the shims that import it.
   {
+    canonical: join(repoRoot, "openclaw-channel", "src", "envelope.js"),
+    vendor: join(repoRoot, "mcp-server", "vendor", "openclaw-envelope.js"),
+  },
+  {
     canonical: join(repoRoot, "lib", "relay-expand-store.js"),
     vendor: join(repoRoot, "mcp-server", "vendor", "relay-expand-store.js"),
   },

@@ -7,6 +7,7 @@
 import { readFileSync, existsSync, mkdirSync } from 'fs';
 import { homedir, hostname } from 'os';
 import { basename, join } from 'path';
+import { DEFAULT_TTL_SECONDS as DEFAULT_MESSAGE_LIFETIME } from '../vendor/openclaw-envelope.js';
 
 /**
  * 4.0.0 — semver string for the agent-bridge MCP server build. Single source
@@ -25,7 +26,7 @@ import { basename, join } from 'path';
  * `AGENT_BRIDGE_DISABLE_WATCHER` were removed in 4.0.0; persona +
  * cmdline-fallback fully supersede them.
  */
-export const MCP_SERVER_VERSION = '4.18.0';
+export const MCP_SERVER_VERSION = '4.19.0';
 
 /**
  * 4.0.0 — persona env var that identifies this Claude Code instance for
@@ -183,7 +184,7 @@ export const PRUNE_INTERVAL_MS = parseInt(
   10,
 ); // 5 minutes
 export const DEFAULT_TTL_SECONDS = parseInt(
-  process.env.BRIDGE_DEFAULT_TTL ?? '86400',
+  process.env.BRIDGE_DEFAULT_TTL ?? String(DEFAULT_MESSAGE_LIFETIME),
   10,
 ); // 1 day
 export const PROCESSED_FILE_MAX_SIZE = 512 * 1024; // 512 KB — rotate when exceeded

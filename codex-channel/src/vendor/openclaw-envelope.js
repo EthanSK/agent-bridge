@@ -40,7 +40,21 @@
 
 import { randomUUID } from "node:crypto";
 
-const DEFAULT_TTL_SECONDS = 86400;
+export const DEFAULT_TTL_SECONDS = 86400;
+
+/** The same safe filename segment is required by both disk-backed receivers. — GPT-6.3 Astra */
+export function isSafeMessageId(id) {
+  return typeof id === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/.test(id) && !id.includes("..");
+}
+
+/** Check the original send time even after a busy session or a plugin restart.
+ * Found and fixed by GPT-6.3 Astra. — GPT-6.3 Astra */
+export function isExpired(message, nowMs = Date.now(), defaultTtl = DEFAULT_TTL_SECONDS) {
+  const ttl = Number(message.ttl ?? defaultTtl);
+  const timestamp = new Date(message.timestamp).getTime();
+  return !Number.isFinite(ttl) || ttl < 0 || !Number.isFinite(timestamp) ||
+    (ttl > 0 && nowMs - timestamp >= ttl * 1000);
+}
 
 /** Generate a stable id compatible with the rest of agent-bridge. */
 export function newMessageId() {

@@ -388,6 +388,14 @@ can you check whether the tests pass in ~/Projects/myapp and tell me what broke?
 # And it replies with bridge_send_message the same way, back to Mac-Mini.
 ```
 
+**Checking delivery and replacing a queued request**
+
+On the receiving machine, Agent Bridge checks new entries in the local Claude Code session for the same channel, message ID, sender and target. It can also confirm receipt from a successful Bridge reply to that ID and sender route. No conversation text is stored in the retry record. Receipt means the session received the input. Check the actual reply or result for completion.
+
+If Claude Code session records are unavailable and there is no matching reply, an unconfirmed message can be retried once. Changing sessions preserves the original expiry and retry limit.
+
+With Agent Bridge 4.19 or later on both ends, send a replacement with `bridge_send_message` using the same machine, sender route and Claude target. Set `supersedes` to the original `msg-…` ID. The replacement is itself delivered as a message. It can suppress queued delivery and further retries, but cannot stop work that has already started. A plain-text cancellation alone does not withdraw a queued request.
+
 **Plain remote shell — from a terminal (diagnostics only):**
 
 ```

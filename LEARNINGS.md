@@ -22,6 +22,15 @@ Each entry looks like:
 ## Entries
 
 ---
+**Date:** 2026-12-17
+**Trigger:** Unconfirmed Claude channel delivery and OpenClaw reloads.
+**Symptom:** A quiet reply could exhaust retries. A new watcher could resend an expired message. A reused OpenClaw listener could retain a previous handler.
+**Root cause:** Connection activity could not confirm individual messages. Handover bypassed expiry checks. Reusing the listener also reused its callback.
+**Fix:** The Claude watcher checks new channel events or routed replies for the specific ID and carries retry metadata across owners. OpenClaw refreshes its callback independently of the watcher lease. Verify completed work separately from receipt.
+**Guard:** mcp-server/test/consume-race.test.mjs, openclaw-channel/test/watcher-singleton.test.js and openclaw-channel/test/inbox-watcher-lease.test.js.
+---
+
+---
 **Date:** 2026-12-07
 **Trigger:** Package Agent Bridge as a normal updating macOS app.
 **Symptom:** A recent dashboard could coexist with an old source-backed messaging service. The first package check also found a missing vendor module, and copying `command -v node` selected a shell shim.
